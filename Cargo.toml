@@ -5,5 +5,6 @@ members = ["crates/csp-formats"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-# License TBD: engine reference code is GPLv3 (storm-devs/storm-engine).
-# Decision needed before public release — see docs/format-map.md
+# Decision 2026-12-20: GPLv3 (engine reference code is GPLv3, storm-devs/storm-engine;
+# script VM stage will port engine semantics). Repository is public as of 2026-12-20.
+license = "GPL-3.0-only"
