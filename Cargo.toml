@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["crates/csp-formats"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# License TBD: engine reference code is GPLv3 (storm-devs/storm-engine).
+# Decision needed before public release — see docs/format-map.md

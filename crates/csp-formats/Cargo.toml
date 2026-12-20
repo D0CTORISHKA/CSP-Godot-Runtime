@@ -1,0 +1,7 @@
+[package]
+name = "csp-formats"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+# Intentionally zero external dependencies for now (pure std).
