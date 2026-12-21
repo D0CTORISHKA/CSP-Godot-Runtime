@@ -14,14 +14,20 @@
 //!   * [`ani`] — `.ani` text INI referencing `.an` sets
 //!   * [`atg`] — `.atg` text locator/material dump (lenient parser)
 //!   * [`ini`] — generic INI (engine.ini, options, Fonts.ini, interfaces.ini...)
+//!   * [`gm`] — `.gm` static geometry (RDF format) — **code complete, tests
+//!     not yet run** (2026-12-21); known issues pending empirical validation
+//!   * [`col`] — `.col` vertex-color sidecar (raw u32 array) — **code
+//!     complete, tests not yet run** (2026-12-21)
 //!
-//! Not implemented yet: `.gm` (models), `.col` (collision), `.ptc`, `.grs`,
-//! `.xps`, `.zap`, `.dat`, `.tf`, `.ani` mips for cubemaps, script `.c` VM.
+//! Not implemented yet: `.ptc`, `.grs`, `.xps`, `.zap`, `.dat`, `.tf`,
+//! `.ani` mips for cubemaps, script `.c` VM.
 
 pub mod an;
 pub mod ani;
 pub mod atg;
+pub mod col;
 pub mod error;
+pub mod gm;
 pub mod ini;
 pub mod tx;
 
