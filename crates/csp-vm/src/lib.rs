@@ -26,6 +26,8 @@
 //!   * `native`   — builtin bridge (P0.6 / P4.1)
 //!   * `entities` — attribute/message layer (P4.2)
 
+pub mod lexer;
+
 /// Error type for VM operations.
 #[derive(Debug)]
 pub enum Error {

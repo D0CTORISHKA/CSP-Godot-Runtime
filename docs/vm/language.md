@@ -1,7 +1,7 @@
 # Язык скриптов Storm Engine — результаты разведки (Фаза 0, P0.1–P0.7)
 
 Дата: 2026-12-22. Референс: `refs/storm-engine/src/libs/core/` (31 144 строк).
-Игровые скрипты: `E:\Games\Corsairs Ship Pack\Program` — 1389 `.c`, 70.9 МБ, avg 51 КБ.
+Игровые скрипты: `E:\Games\Corsairs Ship Pack\Program` — 1389 `.c`, 35.4 МБ, avg 25 КБ (сверено тестом Ч2).
 Вход: `engine.ini` → `[run] seadogs.c`, `[script] program_directory = PROGRAM`.
 
 ## 1. Поверхность языка (P0.1 — token.cpp/h)
@@ -151,7 +151,7 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 
 ## 7. Инвентарь скриптов (P0.7)
 
-- **1389 .c, 70.9 МБ, avg 51 КБ.** Крупнейшие: Quests/quests_reaction.c 748 КБ, Ships/Ships_init.c 392 КБ,
+- **1389 .c, 35.4 МБ, avg 25 КБ (сверено тестом Ч2; в P0.7 ошибочно было 70.9 МБ — удвоение)** Крупнейшие: Quests/quests_reaction.c 748 КБ, Ships/Ships_init.c 392 КБ,
   Quests/reaction_functions/blackorchid.c 380 КБ, SEA_AI/AIShip.c 356 КБ, ITEMS/initItems.c 339 КБ.
 - По модулям (МБ/файлов): DIALOGS 4.2/862, INTERFACE 3.4/102, Quests 2.5/31, Locations 2.4/47,
   scripts 2.0/101, characters 1.4/57, loc_ai 0.9/49, SEA_AI 0.8/31, Addons 0.7/12,
