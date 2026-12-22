@@ -27,6 +27,7 @@
 //!   * `entities` — attribute/message layer (P4.2)
 
 pub mod lexer;
+pub mod preproc;
 
 /// Error type for VM operations.
 #[derive(Debug)]
