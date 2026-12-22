@@ -15,7 +15,7 @@
 | `engine.ini`, `options` | конфиги | INI-подобный `key = value`, секции `[...]`, комментарии `;` | ✅ прочитан |
 | `.gm` | 3D-модели (RDF) | `RDF_HEAD` 72 B (`i32 version, flags, name_size, names, ntextures, nmaterials, nlights, nlabels, nobjects, ntriangles, nvrtbuffs` + `CVECTOR bbox_size, bbox_center` + `f32 radius`), затем подряд: `globname[name_size]`, `i32 names[]`, `i32 tname[]`, materials×56 B, lights×80 B, labels×108 B, objects×104 B, triangles×6 B (3×u16), **все** vbuff-дескрипторы×8 B (type,size) **плотной группой**, затем блоки vertex-данных (stride = `36 + (type&3)*8 + (type>>2)*8`), при flags&2 — BSP (head 12 B, nodes×24 B, verts×12 B, tris×9 B) | ✅ 2026-12-22: **8659/8659** актуальных файлов byte-exact (v1.05 ×8178 + v1.06 ×481); баг чередующихся дескрипторов исправлен; шаблон `GM.bt` описывает *другую* игру — не использовать |
 | `.COL` / `.col` | vertex-цвета моделей (sidecar) | сырой массив LE u32 (D3DCOLOR: B,G,R,A в памяти), по одному на вершину; применяется движком **только** когда count == total vertices соответствующего `.gm` (иначе игнорируется) | ✅ 2026-12-22: 14944 файла парсятся, 14920 (99.84%) совпадают с sibling `.gm`; 24 устаревших sidecar-файла (движок их тоже игнорирует) |
-| `Program/*.c` | **скриптовая логика игры** | C-подобный язык движка: `#include`, `#define`, динамические атрибуты (`aref`, `makearef`, `CheckAttribute`), `SendMessage(entity, "sig", MSG_*, &args)` | ✅ 1434 файлов; main = `Program/seadogs.c`; VM: `libs/core/compiler.cpp` (8k строк) + `plf_stack.h` + `s_functab/s_vartab/s_deftab` |
+| `Program/*.c` | **скриптовая логика игры** | C-подобный язык движка: `#include`, `#define`, динамические атрибуты (`aref`, `makearef`, `CheckAttribute`), `SendMessage(entity, "sig", MSG_*, &args)` | ✅ 1389 файлов; main = `Program/seadogs.c`; VM: `libs/core/compiler.cpp` (8k строк) + `plf_stack.h` + `s_functab/s_vartab/s_deftab` |
 
 ### Версии `.gm` (поле `version` в RDF_HEAD)
 
@@ -45,7 +45,7 @@
 ```
 E:\Games\Corsairs Ship Pack\
 ├── engine.exe, launcher.exe, engine.ini, options
-├── Program\          # 1434 .c скрипта + подпапки (quests, ships, sea_ai, ...)
+├── Program\          # 1389 .c скрипта + подпапки (quests, ships, sea_ai, ...)
 ├── RESOURCE\
 │   ├── MODELS\       # .gm (Ships, Characters, Islands, Locations, ...)
 │   ├── Textures\     # 9208 .tx

@@ -1,10 +1,10 @@
-//! `csp-vm` — Storm Engine script VM: executes the 1434 `.c` game scripts
+//! `csp-vm` — Storm Engine script VM: executes the 1389 `.c` game scripts
 //! (C-like language) inside the CSP-Godot-Runtime.
 //!
 //! This crate is structurally separated from `csp-formats` (asset readers):
 //! formats = data, VM = behaviour. Ground truth sources, in order of authority:
 //!   1. The actual game scripts in `E:\Games\Corsairs Ship Pack\Program\`
-//!      (1434 `.c` files; main = `seadogs.c`) — validated by tests
+//!      (1389 `.c` files; main = `seadogs.c`) — validated by tests
 //!   2. Engine source: `refs/storm-engine/src/libs/core/**` (~31k lines):
 //!      compiler.cpp (8024) — bytecode compiler; token.cpp (1293) — lexer;
 //!      expression.cpp (1645); data.cpp (2859) — value model;
