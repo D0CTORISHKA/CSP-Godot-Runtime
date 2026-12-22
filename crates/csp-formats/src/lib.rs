@@ -14,10 +14,14 @@
 //!   * [`ani`] — `.ani` text INI referencing `.an` sets
 //!   * [`atg`] — `.atg` text locator/material dump (lenient parser)
 //!   * [`ini`] — generic INI (engine.ini, options, Fonts.ini, interfaces.ini...)
-//!   * [`gm`] — `.gm` static geometry (RDF format) — **code complete, tests
-//!     not yet run** (2026-12-21); known issues pending empirical validation
-//!   * [`col`] — `.col` vertex-color sidecar (raw u32 array) — **code
-//!     complete, tests not yet run** (2026-12-21)
+//!   * [`gm`] — `.gm` static geometry (RDF format) — **validated 2026-12-22**:
+//!     all 8659 current-version files (v1.05 ×8178, v1.06 ×481) parse with
+//!     byte-exact size accounting; 5 legacy dev-leftover files (v1.01/v1.02)
+//!     use a different layout and are documented exceptions
+//!   * [`col`] — `.col` vertex-color sidecar (raw u32 array) — **validated
+//!     2026-12-22**: all 14944 files parse; 14920 (99.84%) match a sibling
+//!     `.gm` vertex count exactly (the engine ignores a `.col` when counts
+//!     differ — the runtime must replicate that)
 //!
 //! Not implemented yet: `.ptc`, `.grs`, `.xps`, `.zap`, `.dat`, `.tf`,
 //! `.ani` mips for cubemaps, script `.c` VM.

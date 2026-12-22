@@ -13,14 +13,23 @@
 | `.ani` | INI-текст, ссылается на `.an` | `animation = X.an`, секции `[idle]` с `loop = true` и т.п. | ✅ текст, парсится как INI |
 | `.atg` | текст: LOCATOR-дамп (материалы/локаторы) | `LOCATOR` + матрицы float'ами + блоки материалов + строки ошибок экспорта | ✅ текст, contains exporter errors; парзер lenient |
 | `engine.ini`, `options` | конфиги | INI-подобный `key = value`, секции `[...]`, комментарии `;` | ✅ прочитан |
+| `.gm` | 3D-модели (RDF) | `RDF_HEAD` 72 B (`i32 version, flags, name_size, names, ntextures, nmaterials, nlights, nlabels, nobjects, ntriangles, nvrtbuffs` + `CVECTOR bbox_size, bbox_center` + `f32 radius`), затем подряд: `globname[name_size]`, `i32 names[]`, `i32 tname[]`, materials×56 B, lights×80 B, labels×108 B, objects×104 B, triangles×6 B (3×u16), **все** vbuff-дескрипторы×8 B (type,size) **плотной группой**, затем блоки vertex-данных (stride = `36 + (type&3)*8 + (type>>2)*8`), при flags&2 — BSP (head 12 B, nodes×24 B, verts×12 B, tris×9 B) | ✅ 2026-12-22: **8659/8659** актуальных файлов byte-exact (v1.05 ×8178 + v1.06 ×481); баг чередующихся дескрипторов исправлен; шаблон `GM.bt` описывает *другую* игру — не использовать |
+| `.COL` / `.col` | vertex-цвета моделей (sidecar) | сырой массив LE u32 (D3DCOLOR: B,G,R,A в памяти), по одному на вершину; применяется движком **только** когда count == total vertices соответствующего `.gm` (иначе игнорируется) | ✅ 2026-12-22: 14944 файла парсятся, 14920 (99.84%) совпадают с sibling `.gm`; 24 устаревших sidecar-файла (движок их тоже игнорирует) |
 | `Program/*.c` | **скриптовая логика игры** | C-подобный язык движка: `#include`, `#define`, динамические атрибуты (`aref`, `makearef`, `CheckAttribute`), `SendMessage(entity, "sig", MSG_*, &args)` | ✅ 1434 файлов; main = `Program/seadogs.c`; VM: `libs/core/compiler.cpp` (8k строк) + `plf_stack.h` + `s_functab/s_vartab/s_deftab` |
+
+### Версии `.gm` (поле `version` в RDF_HEAD)
+
+| Version | Файлов | Статус |
+|---|---|---|
+| `0x312E3035` ('1.05') | 8178 | ✅ поддерживается, byte-exact |
+| `0x312E3036` ('1.06') | 481 | ✅ поддерживается (layout идентичен 1.05), byte-exact |
+| `0x312E3032` ('1.02') | 3 (sky.gm, big_sky.gm, small_sky.gm) | ⛔ легаси: layout отличается (-948 B к accounting); мёртвые dev-остатки, нигде не референсятся; движок рисует скайбоксы текстурами (SKY_NUM_TEXTURES), не моделью |
+| `0x312E3031` ('1.01') | 2 (sphere.gm, light.gm) | ⛔ легаси: не парсится текущим layout; мёртвые dev-остатки в корне MODELS |
 
 ## Первичный осмотр (layout не подтверждён побайтово)
 
 | Формат | Кол-во | Что это | Заметки |
 |---|---|---|---|
-| `.gm` | 8664 | 3D-модели | ASCII-хедер `"50.1\0"`; шаблон `GM.bt`; ридеры: `libs/model`, `libs/geometry`, tools `gm-to-obj`, `blender-gm-import` |
-| `.COL` | 14944 | коллизии (палубы и т.п.) | бинарь, без магии в первых байтах; `libs/collide` |
 | `.ogg/.wav/.mp3` | ~5260 | звук | FMOD (`fmod.dll`); пути в `engine.ini [sound]` |
 | `.ptc` | 399 | patch clusters (трава/растительность?) | ASCII-хедер `"PTC        1.01        ETH"` |
 | `.grs` | 172 | трава (grass) | ASCII-хедер `"Grss1.00"` |
@@ -59,7 +68,9 @@ E:\Games\Corsairs Ship Pack\
    (референс: https://github.com/doitsujin/DXVK).
 3. Semantics скриптового языка: как движок кэширует скомпилированные скрипты
    (`[script] cache_mode`), где хранятся байткод-кэши (Stash/Cache?).
-4. `.col` формат — нужен разбор `libs/collide`.
+4. ~~`.col` формат~~ ✅ РЕШЕНО 2026-12-22: сырой массив u32-цветов
+   (вершинных), применяется только при count == total vertices `.gm`;
+   см. таблицу подтверждённых форматов.
 5. ~~Godot-версия~~ ✅ РЕШЕНО 2026-12-20: **Godot 4.5 stable** (установить
    на этапе GDExtension).
 

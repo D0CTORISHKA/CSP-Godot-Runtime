@@ -38,68 +38,12 @@ fn find_col(root: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Parse the 72-byte RDF_HEAD of a .gm and compute its total vertex count
-/// (sum over vertex-buffer descriptors of size / stride).
-///
-/// Layout (refs/storm-engine/src/libs/geometry/src/rdf.h):
-///   i32 version, flags, name_size, names, ntextures, nmaterials, nlights,
-///       nlabels, nobjects, ntriangles, nvrtbuffs,   (11 × i32 = 44 B)
-///   CVECTOR bbox_size, CVECTOR bbox_center, f32 radius (28 B)
-/// then: globname[name_size], names[i32]×names, tname[i32]×ntextures,
-///   materials×56, lights×80, labels×116, objects×104, triangles×6,
-///   vbuff descriptors (type i32, size i32) ×nvrtbuffs, vertex data.
-/// stride = 36 + (type & 3) * 8 + (type >> 2) * 8  (geom_static.cpp:164)
+/// Total vertex count of a .gm via the crate's parser (validated byte-exact
+/// against all 8659 current-version game files). The earlier hand-rolled
+/// helper here started the body at offset 44 instead of 72 (forgot the
+/// 28-byte bbox/center/radius tail of RDF_HEAD) and produced garbage.
 fn gm_total_vertices(bytes: &[u8]) -> Option<u64> {
-    if bytes.len() < 72 {
-        return None;
-    }
-    let rd = |off: usize| i32::from_le_bytes(bytes[off..off + 4].try_into().unwrap()) as u64;
-    let name_size = rd(8);
-    let names = rd(12);
-    let ntextures = rd(16);
-    let nmaterials = rd(20);
-    let nlights = rd(24);
-    let nlabels = rd(28);
-    let nobjects = rd(32);
-    let ntriangles = rd(36);
-    let nvrtbuffs = rd(40);
-
-    // Skip to the vertex-buffer descriptor array.
-    let mut off = 44usize;
-    for n in [
-        name_size,
-        names * 4,
-        ntextures * 4,
-        nmaterials * 56,
-        nlights * 80,
-        nlabels * 108,
-        nobjects * 104,
-        ntriangles * 6,
-    ] {
-        off = off.checked_add(n as usize)?;
-        if off > bytes.len() {
-            return None;
-        }
-    }
-    if off + nvrtbuffs.checked_mul(8)? as usize > bytes.len() {
-        return None;
-    }
-
-    let mut total_verts = 0u64;
-    for v in 0..nvrtbuffs {
-        let base = off + (v as usize) * 8;
-        let vtype = i32::from_le_bytes(bytes[base..base + 4].try_into().unwrap());
-        let size = i32::from_le_bytes(bytes[base + 4..base + 8].try_into().unwrap());
-        if size < 0 {
-            return None;
-        }
-        let stride = 36i64 + (vtype as i64 & 3) * 8 + ((vtype as i64 >> 2) * 8);
-        if stride <= 0 {
-            return None;
-        }
-        total_verts += (size as u64) / (stride as u64);
-    }
-    Some(total_verts)
+    csp_formats::gm::parse(bytes).ok().map(|g| g.total_vertices() as u64)
 }
 
 #[test]

@@ -30,7 +30,11 @@
 //!   RDF_LABEL[nlabels]                 // 108 B each
 //!   RDF_OBJECT[nobjects]               // 104 B each
 //!   RDF_TRIANGLE[ntriangles]           // 3 x u16 = 6 B each
-//!   RDF_VERTEXBUFF[nvrtbuffs]          // (i32 type, i32 size) = 8 B each
+//!   RDF_VERTEXBUFF[nvrtbuffs]          // (i32 type, i32 size) = 8 B each —
+//!                                      // ALL descriptors contiguous (the engine
+//!                                      // reads them in one ReadFile call,
+//!                                      // geom_static.cpp:158), NOT interleaved
+//!                                      // with the data blocks
 //!   vertex data: nvrtbuffs blocks      // block size bytes; stride =
 //!                                      //   36 + (type&3)*8 + (type>>2)*8
 //!   if flags & 2 (BSP present):
@@ -42,6 +46,13 @@
 //!
 //! # Notes
 //!
+//! * **Version variants in the game data** (validated 2026-12-22): the header
+//!   `version` field distinguishes them. `0x312E3035` ('1.05', 8178 files) and
+//!   `0x312E3036` ('1.06', 481 files) share the layout implemented here —
+//!   byte-exact accounting passes for all 8659. Legacy `0x312E3031` ('1.01',
+//!   sphere.gm/light.gm) and `0x312E3032` ('1.02', sky*.gm) are dev leftovers
+//!   (unreferenced by any game script/config) with a different layout; they are
+//!   documented exceptions in the tests, not supported here.
 //! * `geom_static.cpp` lines 133-135 contain copy-paste bugs (self-assignment
 //!   of `object[o].center`); do not trust them — rdf.h sizes are authoritative,
 //!   and tests verify exact file-size accounting over all 8664 real files.
@@ -676,15 +687,18 @@ fn parse_triangles(r: &mut Reader<'_>, n: usize) -> Result<Vec<Triangle>> {
 }
 
 fn parse_vbuffs(r: &mut Reader<'_>, n: usize) -> Result<Vec<VertexBuffer>> {
-    let mut out = Vec::with_capacity(n.min(256));
-    for _ in 0..n {
+    // The engine reads ALL descriptors in one ReadFile call (geom_static.cpp:158)
+    // and only afterwards reads each data block (geom_static.cpp:171-176):
+    // the file layout is [desc x n][data x n], NOT interleaved.
+    let mut descs: Vec<(i32, i32)> = Vec::with_capacity(n.min(256));
+    for k in 0..n {
         let vtype_off = r.pos;
         let vtype = r.i32()?;
         let size = r.i32()?;
         if size < 0 {
             return Err(Error::BadHeader {
                 what: "vertex buffer size",
-                detail: format!("negative size {size} at file offset {} (vtype at {vtype_off})", r.pos - 4),
+                detail: format!("negative size {size} at file offset {} (vtype at {vtype_off}, descriptor #{k})", r.pos - 4),
             });
         }
         // Validate the stride implied by the type bits is positive.
@@ -696,6 +710,10 @@ fn parse_vbuffs(r: &mut Reader<'_>, n: usize) -> Result<Vec<VertexBuffer>> {
                 detail: format!("type {vtype} implies non-positive stride"),
             });
         }
+        descs.push((vtype, size));
+    }
+    let mut out = Vec::with_capacity(n.min(256));
+    for (vtype, size) in descs {
         let data = r.take(size as usize)?.to_vec();
         out.push(VertexBuffer { vtype, size: size as u32, data });
     }
