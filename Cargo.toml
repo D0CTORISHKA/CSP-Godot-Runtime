@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/csp-formats"]
+members = ["crates/csp-formats", "crates/csp-vm"]
 
 [workspace.package]
 version = "0.1.0"

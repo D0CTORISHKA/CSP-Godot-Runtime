@@ -1,0 +1,8 @@
+[package]
+name = "csp-vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies (pure std) — same policy as csp-formats.
