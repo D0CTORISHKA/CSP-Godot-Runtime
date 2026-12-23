@@ -26,7 +26,9 @@
 //!   * `native`   — builtin bridge (P0.6 / P4.1)
 //!   * `entities` — attribute/message layer (P4.2)
 
+pub mod ast;
 pub mod lexer;
+pub mod parser;
 pub mod preproc;
 
 /// Error type for VM operations.
