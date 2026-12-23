@@ -38,6 +38,8 @@ pub enum Tok {
     Hold,
     /// #file "name" (debug) — data = имя файла.
     File,
+    /// #declaration func/var — объявление функции или переменной.
+    Declaration,
 
     // ключевые слова-типы
     TInt,
@@ -143,6 +145,8 @@ pub struct Token {
     pub tok: Tok,
     /// Данные токена (текст идентификатора/числа/строки/имя файла) — пустая строка, если не нужно.
     pub data: String,
+    /// Имя directive после '#' (для Declaration: "func"/"var").
+    pub directive_name: Option<String>,
     /// Номер строки исходника (1-based), для сообщений об ошибках.
     pub line: u32,
 }
@@ -154,6 +158,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "#include" => Tok::Include,
         "#define" => Tok::Define,
         "#event_handler" => Tok::EventHandler,
+        "#declaration" => Tok::Declaration,
         "#libriary" => Tok::Libriary,
         "#hold" => Tok::Hold,
         "#file" => Tok::File,
@@ -313,7 +318,7 @@ pub fn tokenize(src: &str) -> Vec<Token> {
     let mut line = 1u32;
 
     let push = |out: &mut Vec<Token>, tok: Tok, data: String, line: u32| {
-        out.push(Token { tok, data, line });
+        out.push(Token { tok, data, directive_name: None, line });
     };
     // Ожидается ли строка-имя-файла следующим токеном (Get() движка после #include/#libriary/#file).
     let mut pending_file_directive = false;
@@ -412,7 +417,21 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             }
             _ => keyword(&low).unwrap_or_else(|| classify_literal(&low)),
         };
-        push(&mut out, tok, low, line); // Tok: Copy
+
+        // Обработать #declaration func или #declaration var
+        let directive_name = if matches!(tok, Tok::Declaration) {
+            // После '#' должен идти идентификатор (func/var)
+            let mut name = String::new();
+            while i < src.len() && src[i] != b' ' && src[i] != b'\t' && src[i] != b'\r' && src[i] != b'\n' {
+                name.push(src[i] as char);
+                i += 1;
+            }
+            Some(name.to_lowercase())
+        } else {
+            None
+        };
+
+        out.push(Token { tok, data: low, directive_name, line });
         pending_file_directive = matches!(tok, Tok::Include | Tok::Libriary | Tok::File);
     }
 
@@ -512,7 +531,10 @@ mod tests {
         assert_eq!(toks[0].data, "abc");
         // строка не может содержать кавычку — до ПЕРВОЙ закрывающей
         let toks = tokenize("\"a\"b\"");
-        assert_eq!(toks[0], Token { tok: Tok::StrLit, data: "a".into(), line: 1 });
+        assert_eq!(
+            toks[0],
+            Token { tok: Tok::StrLit, data: "a".into(), directive_name: None, line: 1 }
+        );
         // незакрытая строка → Invalid
         assert!(matches!(tokenize("\"abc")[0].tok, Tok::Invalid));
     }

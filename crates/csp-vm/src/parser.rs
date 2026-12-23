@@ -64,6 +64,13 @@ impl From<ParseError> for crate::Error {
 
 pub type PResult<T> = Result<T, ParseError>;
 
+/// Синтетический `Tok::End` с пустыми данными — на случай входа без финального
+/// End (пустой исходник / поток после препроцессора). Лексер всегда дописывает
+/// End сам, так что этот токен — только страховка от паники.
+fn end_token() -> Token {
+    Token { tok: Tok::End, data: String::new(), directive_name: None, line: 1 }
+}
+
 /// Auxiliary-токены: синтаксически незначимы, парсер их не видит.
 /// Зеркало skip-списка `CompileAuxiliaryTokens` (compiler.cpp:2042-2074):
 /// COMMENT, DEBUG_LINEFEED, DEBUG_FILE_NAME, INCLIDE_FILE, WHITESPACE.
@@ -106,17 +113,13 @@ impl Parser {
             // Безопасный fallback: toks всегда кончается на End (лексер гарантирует),
             // но на случай пустого входа — синтетический End.
             static EMPTY_END: std::sync::OnceLock<Token> = std::sync::OnceLock::new();
-            EMPTY_END.get_or_init(|| Token { tok: Tok::End, data: String::new(), line: 1 })
+            EMPTY_END.get_or_init(|| end_token())
         })
     }
 
     /// Потребить текущий токен и вернуть его (Get() движка: скан+advance).
     pub fn bump(&mut self) -> Token {
-        let t = self.toks.get(self.pos).cloned().unwrap_or(Token {
-            tok: Tok::End,
-            data: String::new(),
-            line: 1,
-        });
+        let t = self.toks.get(self.pos).cloned().unwrap_or_else(end_token);
         if self.pos < self.toks.len() {
             self.pos += 1;
         }
@@ -571,7 +574,8 @@ impl Parser {
             Tok::Switch => self.parse_switch(),
             Tok::Return => self.parse_return(),
             Tok::EventHandler => self.parse_event_handler(),
-            // TODO: Tok::HashDirective("declaration") → parse_declaration (Ч5.1)
+            // #declaration func/var — объявления функций и переменных (Ч5.1, parser.rs:745).
+            Tok::Declaration => self.parse_declaration(),
             Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
             | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid
             | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
@@ -658,7 +662,7 @@ impl Parser {
                 let has_else = self.peek() == Tok::Else;
                 Ok((body, has_else))
             }
-            Tok::End => Ok((Vec::new(), false)),
+            Tok::End => Err(self.err("Error parsing instruction (unexpected end of program)".into())),
             Tok::Else => {
                 // if expr then <instr> else <instr>
                 self.bump(); // 'else'

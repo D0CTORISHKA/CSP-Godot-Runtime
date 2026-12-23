@@ -91,6 +91,7 @@ pub fn expand_includes(tokens: Vec<Token>, roots: &Roots) -> Result<Vec<Token>, 
     out.push(Token {
         tok: Tok::End,
         data: String::new(),
+        directive_name: None,
         line: out.last().map(|t| t.line).unwrap_or(1),
     });
     Ok(out)
@@ -125,6 +126,7 @@ fn expand_tokens(
         out.push(Token {
             tok: Tok::LineFeed,
             data: String::new(),
+            directive_name: None,
             line: t.line,
         });
         expand_file(&path, roots, out, seen, depth + 1)?;
