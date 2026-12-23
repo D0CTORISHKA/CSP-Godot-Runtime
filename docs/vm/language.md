@@ -161,6 +161,26 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 - Для запуска модов: DIALOGS содержит локализованные дубли (english/russian) — выбираются по
   языку игры; questbook/lugger пустые.
 
+## 8. Реализация: лексер → препроцессор → парсер (Ч2–Ч5)
+
+`crates/csp-vm` (0 warnings, clippy pedantic).
+
+| Часть | Состояние | Файлы | Тесты |
+|---|---|---|---|
+| Ч2 лексер | ✅ 2026-12-22 | `src/lexer.rs` | 18 unit (lexer+preproc) + 1 интеграционный |
+| Ч3 препроцессор | ✅ 2026-12-22 | `src/preproc.rs` | (входит в 18) |
+| Ч4 выражения | ✅ 2026-12-23 | `src/ast.rs`, `src/parser.rs` | 29 (`tests/parser_test.rs`) |
+| Ч5 инструкции | 🔶 в работе 2026-12-23 | `src/parser.rs`, `src/lexer.rs` | 26 (`tests/instruction_parser_test.rs`) |
+
+**Врата Ч2 (интеграционный `lex_all_test.rs`):** все **1389** `.c` из `E:\Games\Corsairs
+Ship Pack\Program` → 5 545 807 токенов, 0 Invalid.
+
+**Ч5 — сделано:** токен `Tok::Declaration` для `#declaration`, `Token.directive_name:
+Option<String>` (вместо `HashDirective(String)`), разбор программы/блоков, объявления
+`func`/`var`, контрольные конструкции if/while/for/switch + `#event_handler` — в работе
+(26 тестов). **Дальше:** выражения-как-инструкции, goto+метки, `extern`/`native`
+сигнатуры, затем Ч6 (все 1389 проходят preproc+lex+parse).
+
 ## Выводы для csp-vm
 
 1. Язык проще C: нет hex/char/escape/unsigned-суффиксов; регистронезависимые keywords;
