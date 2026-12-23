@@ -10,7 +10,7 @@ Engine и транслирует вызовы в ноды Godot.
 
 ## Статус (2026-12-23)
 
-### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 56 тестов, все зелёные)
+### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 48 тестов, все зелёные, clippy 0 warnings)
 - `crates/csp-formats` — криейт ридеров форматов (чистый Rust, 0 зависимостей):
   - **`tx.rs`** — контейнер текстур `.tx`: DXT1/3/5 + raw D3D-форматы
     (A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, A4R4G4B4, P8, L8, V8U8, L6V5U5)
@@ -112,11 +112,12 @@ D4 набросок (детально в Фазе 4) · D5 отложено (н�
 Program, НЕ от файла; дедупликация по имени как AddUnicalString; `storm-engine\`
 → RESOURCE/shared) · интеграционный тест токенизации всех 1389 скриптов (✅
 35.4 МБ / 5.5M токенов / 0 Invalid) · P2.4 парсер выражений (✅ 2026-12-23,
-`src/ast.rs` 215 строк + `src/parser.rs` 531 + `src/parser/tests.rs` 178;
-60 тестов всего (31 unit + 29 parser); грамматика L0–L7 зеркалит
-`expression.cpp:867-1645`: неассоциативный `^` (одиночное вхождение — как у
-движка), `&var[expr]` address-of, `obj.(var)`/`call s(...)` динамика, переполнение
-Int-литерала atoll→i32) · Ч5 парсер инструкций (if/while/for/switch/return/
+`src/ast.rs` 331 строк + `src/parser.rs` 837 + `tests/parser_test.rs` 385;
+48 тестов всего (18 unit + 29 parser + 1 интеграционный lex_all); грамматика
+L0–L7 зеркалит `expression.cpp:867-1645`: неассоциативный `^` (одиночное
+вхождение — как у движка), `&var[expr]` address-of, `obj.(var)`/`call
+s(...)` динамика, переполнение Int-литерала atoll→i32; заодно вычищены все
+clippy-варнинги криейта) · Ч5 парсер инструкций (if/while/for/switch/return/
 #event_handler/объявления) — СЛЕДУЮЩИЙ ШАГ, за ним Ч6 врата Фазы 2 (все 1389
 скриптов проходят preproc+lex+parse).
 
@@ -143,7 +144,7 @@ refs/                 # референсные репозитории (git-ignor
 ```bash
 cargo test --release -p csp-formats   # интеграционные тесты читают игру из
                                        # CSP_GAME_DIR (default E:/Games/Corsairs Ship Pack)
-cargo test -p csp-vm                  # 60 тестов: lexer/preproc/parser (unit + parser_test)
+cargo test -p csp-vm                  # 48 тестов: lexer/preproc (18 unit) + parser_test (29) + lex_all (1)
 ```
 
 Полный обход 9208 текстур в debug-сборке занимает ~12 мин; `--release` ~1.5 мин.
