@@ -23,7 +23,8 @@
 //!   проход (Ч5/Ч6 или codegen) резолвит. Отсюда же отложены: проверка
 //!   «`&var` — переменная, не функция/define», «`call strvar` — строковая
 //!   переменная», «`arr` — массив для `[expr]`», число аргументов вызова.
-//! * **Инструкции** (if/while/for/switch/объявления) — Ч5.
+//! * **Инструкции** (if/while/for/switch/объявления) — Ч5 (Stmt в ast.rs;
+//!   разбор — ниже, в парсере инструкций).
 //!
 //! # Квилты, воспроизведённые здесь (см. также таблицу в ast.rs)
 //!
@@ -34,7 +35,7 @@
 //! * индекс массива `a[expr]` парсится на уровне L2 (expression.cpp:944, 1521);
 //! * цепочка атрибутов `obj.a.(v).b` — только через `.`; `obj.a[expr]` — ошибка.
 
-use crate::ast::{AddrOf, BinOp, Expr, UnOp};
+use crate::ast::{AddrOf, BinOp, Expr, Stmt, UnOp};
 use crate::lexer::{tokenize, Tok, Token};
 
 /// Ошибка парсера: сообщение + номер строки исходника (1-based).
@@ -354,9 +355,9 @@ impl Parser {
     /// резолва DetectUnknown — FuncTab→local→VarTab→DefTab; семантика Ч5/Ч6):
     /// * следующий `(`        → вызов функции  (движок: case CALL_FUNCTION);
     /// * следующий `[`        → индекс массива  (движок: case VARIABLE,
-    ///                          expression.cpp:1479-1563);
+    ///   expression.cpp:1479-1563);
     /// * следующий `.`        → цепочка атрибутов (MOVEAP/ADVANCE_AP,
-    ///                          expression.cpp:1576-1629);
+    ///   expression.cpp:1576-1629);
     /// * иначе                → голое имя переменной.
     fn l7(&mut self) -> PResult<Expr> {
         match self.peek() {
@@ -528,4 +529,309 @@ impl Parser {
         Ok(Expr::DynCall { target, args })
     }
 
+    // ================================================================
+    //  Инструкции (Ч5) — CompileFunction / CompileStatements (compiler.cpp).
+    // ================================================================
+
+    /// Разобрать весь поток значимых токенов как последовательность инструкций.
+    ///
+    /// Точка входа (аналог `COMPILER::Compile()` → CompileFunction): парсер
+    /// читает токены до End; каждая инструкция завершается `;` или структурой
+    /// `{...}`. Пустые инструкции (`;;;`) пропускаются (compiler.cpp:5333).
+    pub fn parse_program(&mut self) -> PResult<Vec<Stmt>> {
+        let mut stmts = Vec::new();
+        while self.peek() != Tok::End {
+            let stmt = self.parse_statement()?;
+            stmts.push(stmt);
+        }
+        Ok(stmts)
+    }
+
+    /// Разобрать одну инструкцию (зеркало compile-цикла compiler.cpp:5250+).
+    ///
+    /// Движок: Token.Get() → switch GetType():
+    ///   - UNKNOWN → CompileExpression_L7 → выражение-инструкция;
+    ///   - SEMI_COLON → пропустить (while-цикл);
+    ///   - LABEL (`:`) → метка;
+    ///   - IF/WHILE/FOR/SWITCH/RETURN → структуры;
+    ///   - AMP (`&`) → присваивание по адресу;
+    ///   - HASH_DIRECTIVE (#event_handler, #declaration) → объявления.
+    fn parse_statement(&mut self) -> PResult<Stmt> {
+        match self.peek() {
+            Tok::End => Ok(Stmt::Empty),
+            Tok::Semi => {
+                self.bump();
+                Ok(Stmt::Empty)
+            }
+            Tok::Amp => self.parse_assign_addr(),
+            Tok::Label => self.parse_label(),
+            Tok::If => self.parse_if(),
+            Tok::While => self.parse_while(),
+            Tok::For => self.parse_for(),
+            Tok::Switch => self.parse_switch(),
+            Tok::Return => self.parse_return(),
+            Tok::EventHandler => self.parse_event_handler(),
+            // TODO: Tok::HashDirective("declaration") → parse_declaration (Ч5.1)
+            Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
+            | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid
+            | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
+            | Tok::StrLit | Tok::LParen | Tok::Call => {
+                // Выражение-инструкция: движок вычисляет и отбрасывает.
+                let expr = self.parse_expression()?;
+                self.expect(Tok::Semi)?;
+                Ok(Stmt::Expr(expr))
+            }
+            other => Err(self.err(format!(
+                "Error parsing instruction (unexpected {:?})", other))),
+        }
+    }
+
+    /// `&var = expr ;` / `&var[expr] = expr ;` (compiler.cpp:5383-5411).
+    ///
+    /// Движок: Token.Get() == AMP → Token.Get() == UNKNOWN (имя переменной);
+    /// если следующий токен `[` → индекс массива; затем Eq → CompileExpression_L7.
+    fn parse_assign_addr(&mut self) -> PResult<Stmt> {
+        self.bump(); // '&'
+        let name = self.expect_ident()?;
+        let addr = if self.peek() == Tok::LBrack {
+            self.bump(); // '['
+            let index = self.parse_expression()?;
+            self.expect(Tok::RBrack)?;
+            AddrOf { var: name, index: Some(Box::new(index)) }
+        } else {
+            AddrOf { var: name, index: None }
+        };
+        self.expect(Tok::Eq)?; // '='
+        let value = self.parse_expression()?;
+        self.expect(Tok::Semi)?;
+        Ok(Stmt::AssignAddr { addr, value: Box::new(value) })
+    }
+
+    /// `:label ;` — метка (compiler.cpp:5348-5359).
+    ///
+    /// Движок: Label → Token.Get() == UNKNOWN (имя метки) → Token.Get() == SEMI_COLON.
+    fn parse_label(&mut self) -> PResult<Stmt> {
+        self.bump(); // ':'
+        let name = self.expect_ident()?;
+        self.expect(Tok::Semi)?;
+        Ok(Stmt::Label { name })
+    }
+
+    /// `if expr` / `if expr then` / `if expr then { ... }` /
+    /// `if expr then <instr>` / `if expr then :label` / `if expr then func(...)`.
+    ///
+    /// Движок (compiler.cpp:5413-5570):
+    /// 1. Token.Get() == IF → CompileExpression_L7 (условие);
+    /// 2. Token.Get() == THEN → пропустить;
+    /// 3. Token.Get() == L_BRACE → блок `{ ... }` (CompileStatements);
+    /// 4. Token.Get() == LABEL (`:`) → один вызов `:label ;`;
+    /// 5. Token.Get() == UNKNOWN (идентификатор) → один вызов функции;
+    /// 6. Token.Get() == END_OF_PROGRAMM → нет тела.
+    fn parse_if(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'if'
+        let cond = self.parse_expression()?;
+        // Опциональный 'then'.
+        if self.peek() == Tok::Then {
+            self.bump();
+        }
+        let (then_branch, has_else) = self.parse_if_body()?;
+        Ok(Stmt::If {
+            cond,
+            then_branch,
+            else_branch: Vec::new(),
+            has_else,
+        })
+    }
+
+    /// Тело if после условия: блок `{...}` или одна инструкция или пусто.
+    ///
+    /// Движок (compiler.cpp:5453-5570):
+    /// - L_BRACE → CompileStatements (блок);
+    /// - LABEL (`:`) → одна инструкция-метка;
+    /// - UNKNOWN (идентификатор) → один вызов функции;
+    /// - ELSE → ветка иначе.
+    fn parse_if_body(&mut self) -> PResult<(Vec<Stmt>, bool)> {
+        match self.peek() {
+            Tok::LBrace => {
+                let body = self.parse_brace_block()?;
+                // После блока может быть else.
+                let has_else = self.peek() == Tok::Else;
+                Ok((body, has_else))
+            }
+            Tok::End => Ok((Vec::new(), false)),
+            Tok::Else => {
+                // if expr then <instr> else <instr>
+                self.bump(); // 'else'
+                let body = self.parse_single_statement()?;
+                Ok((body, true))
+            }
+            _ => {
+                // Один инструкции (вызов функции или метка).
+                let stmt = self.parse_statement()?;
+                Ok((vec![stmt], false))
+            }
+        }
+    }
+
+    /// `while expr` / `while expr do` / `while expr do { ... }`.
+    ///
+    /// Движок (compiler.cpp:5576-5784): Token.Get() == WHILE → CompileExpression_L7;
+    /// DO → пропустить; затем тело (блок или одна инструкция).
+    fn parse_while(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'while'
+        let cond = self.parse_expression()?;
+        if self.peek() == Tok::Do {
+            self.bump();
+        }
+        let body = self.parse_body()?;
+        Ok(Stmt::While { cond, body })
+    }
+
+    /// `for ident = expr { ... }` (compiler.cpp:5788-5870).
+    ///
+    /// Движок: Token.Get() == FOR → Token.Get() == UNKNOWN (имя переменной)
+    /// → Token.Get() == Eq → CompileExpression_L7 → блок.
+    fn parse_for(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'for'
+        let var = self.expect_ident()?;
+        self.expect(Tok::Eq)?; // '='
+        let init = self.parse_expression()?;
+        let body = self.parse_brace_block()?;
+        Ok(Stmt::For { var, init: Box::new(init), body })
+    }
+
+    /// `switch expr : label` / `switch expr { case N: label }`.
+    ///
+    /// Движок (compiler.cpp:5923-6002): Token.Get() == SWITCH → CompileExpression_L7;
+    /// затем тело (метка или блок case).
+    fn parse_switch(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'switch'
+        let subject = self.parse_expression()?;
+        let body = self.parse_body()?;
+        Ok(Stmt::Switch { subject, body })
+    }
+
+    /// `return` / `return expr ;` (compiler.cpp:5953-5967).
+    fn parse_return(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'return'
+        // return ; или return expr ;
+        if self.peek() == Tok::Semi {
+            self.bump();
+            return Ok(Stmt::Return { value: None });
+        }
+        let value = self.parse_expression()?;
+        self.expect(Tok::Semi)?;
+        Ok(Stmt::Return { value: Some(value) })
+    }
+
+    /// `#event_handler ident { ... }` / `#event_handler ident : label`.
+    ///
+    /// Движок (compiler.cpp:6035-6068): Token.Get() == HASH_DIRECTIVE(event_handler)
+    /// → Token.Get() == UNKNOWN (имя обработчика) → тело (блок или метка).
+    fn parse_event_handler(&mut self) -> PResult<Stmt> {
+        self.bump(); // '#event_handler'
+        let name = self.expect_ident()?;
+        let (body, is_call_form) = self.parse_handler_body()?;
+        Ok(Stmt::EventHandler { name, body, is_call_form })
+    }
+
+    /// `#declaration func ident(args);` / `#declaration var ident = expr;`.
+    ///
+    /// Движок (compiler.cpp:6103-6222): Token.Get() == HASH_DIRECTIVE(declaration)
+    /// → Token.Get() == FUNC или VAR → разбор.
+    ///
+    /// Пока не подключён к parse_instruction — будет в Этапе 4 (Ч4: declarations).
+    #[allow(dead_code)]
+    fn parse_declaration(&mut self) -> PResult<Stmt> {
+        self.bump(); // '#declaration'
+        match self.peek() {
+            Tok::Func => {
+                self.bump(); // 'func'
+                let name = self.expect_ident()?;
+                let params = self.parse_params()?;
+                self.expect(Tok::Semi)?;
+                Ok(Stmt::FuncDecl { name, params })
+            }
+            Tok::Var => {
+                self.bump(); // 'var'
+                let name = self.expect_ident()?;
+                self.expect(Tok::Eq)?;
+                let value = self.parse_expression()?;
+                self.expect(Tok::Semi)?;
+                Ok(Stmt::VarDecl { name, value: Box::new(value) })
+            }
+            other => Err(self.err(format!(
+                "Expected 'func' or 'var' after #declaration, got {:?}", other))),
+        }
+    }
+
+    /// Тело обработчика/функции: блок `{...}` или `: label ;`.
+    fn parse_handler_body(&mut self) -> PResult<(Vec<Stmt>, bool)> {
+        match self.peek() {
+            Tok::LBrace => {
+                let body = self.parse_brace_block()?;
+                Ok((body, false))
+            }
+            Tok::Label => {
+                // ': label ;' — один вызов.
+                let stmt = self.parse_label()?;
+                Ok((vec![stmt], true))
+            }
+            _ => {
+                // Одна инструкция (вызов функции).
+                let stmt = self.parse_statement()?;
+                Ok((vec![stmt], true))
+            }
+        }
+    }
+
+    /// Тело цикла/switch: блок `{...}` или одна инструкция.
+    fn parse_body(&mut self) -> PResult<Vec<Stmt>> {
+        match self.peek() {
+            Tok::LBrace => self.parse_brace_block(),
+            _ => {
+                let stmt = self.parse_statement()?;
+                Ok(vec![stmt])
+            }
+        }
+    }
+
+    /// Одна инструкция (для форм `if ... then <stmt>`).
+    fn parse_single_statement(&mut self) -> PResult<Vec<Stmt>> {
+        let stmt = self.parse_statement()?;
+        Ok(vec![stmt])
+    }
+
+    /// Блок `{ ... }` — последовательность инструкций до `}`.
+    fn parse_brace_block(&mut self) -> PResult<Vec<Stmt>> {
+        self.expect(Tok::LBrace)?;
+        let mut stmts = Vec::new();
+        while self.peek() != Tok::RBrace && self.peek() != Tok::End {
+            stmts.push(self.parse_statement()?);
+        }
+        self.expect(Tok::RBrace)?;
+        Ok(stmts)
+    }
+
+    /// Список параметров функции: `(ident, ident, ...)` или пусто.
+    #[allow(dead_code)] // подключится в Этапе 4 вместе с parse_declaration
+    fn parse_params(&mut self) -> PResult<Vec<String>> {
+        self.expect(Tok::LParen)?;
+        let mut params = Vec::new();
+        if self.peek() == Tok::RParen {
+            self.bump();
+            return Ok(params);
+        }
+        loop {
+            let name = self.expect_ident()?;
+            params.push(name);
+            if self.peek() == Tok::Comma {
+                self.bump();
+                continue;
+            }
+            break;
+        }
+        self.expect(Tok::RParen)?;
+        Ok(params)
+    }
 }

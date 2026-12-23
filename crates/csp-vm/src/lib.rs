@@ -49,6 +49,3 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 pub type Result<T> = std::result::Result<T, Error>;
-#[cfg(test)]
-#[path = "parser/tests.rs"]
-mod parser_tests;

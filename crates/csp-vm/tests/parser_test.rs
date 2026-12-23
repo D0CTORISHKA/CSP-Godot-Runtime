@@ -192,6 +192,7 @@ fn expr_11_dynamic_call() {
 }
 
 #[test]
+#[allow(clippy::approx_constant)] // 3.14 здесь — литерал исходника, не PI
 fn expr_12_float_and_str_literals() {
     let e = ok("3.14");
     assert!(matches!(&e, ast::Expr::Float(f) if (*f - 3.14f32).abs() < 1e-6));

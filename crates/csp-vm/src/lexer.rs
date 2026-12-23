@@ -57,6 +57,10 @@ pub enum Tok {
     // управление
     If,
     Else,
+    /// Ключевое слово `then` (optional в if).
+    Then,
+    /// Ключевое слово `do` (optional в while/for).
+    Do,
     While,
     For,
     Switch,
@@ -65,6 +69,10 @@ pub enum Tok {
     Continue,
     Goto,
     Return,
+    /// Ключевое слово `func` (объявление функции).
+    Func,
+    /// Ключевое слово `var` (объявление переменной).
+    Var,
     /// `:` — метка (LABEL).
     Label,
 
@@ -163,6 +171,9 @@ fn keyword(s: &str) -> Option<Tok> {
         "call" => Tok::Call,
         "for" => Tok::For,
         "if" => Tok::If,
+        "then" => Tok::Then,
+        "else" => Tok::Else,
+        "do" => Tok::Do,
         "while" => Tok::While,
         "switch" => Tok::Switch,
         "case" => Tok::Case,
@@ -170,6 +181,8 @@ fn keyword(s: &str) -> Option<Tok> {
         "continue" => Tok::Continue,
         "goto" => Tok::Goto,
         "return" => Tok::Return,
+        "func" => Tok::Func,
+        "var" => Tok::Var,
         ":" => Tok::Label,
         "{" => Tok::LBrace,
         "}" => Tok::RBrace,
@@ -224,11 +237,9 @@ fn scan_argument(src: &[u8], off: usize) -> usize {
         if sym == b'.' {
             b_dot = true;
         }
-        if sym == b'f' {
-            if size > 1 && b_dot && b_only_digit {
-                size += 1;
-                return size;
-            }
+        if sym == b'f' && size > 1 && b_dot && b_only_digit {
+            size += 1;
+            return size;
         }
         if !(sym.is_ascii_digit()) && sym != b'.' {
             // '.' не сбрасывает b_only_digit: иначе "1.5f" распалось бы на [1][5f]
@@ -350,7 +361,7 @@ pub fn tokenize(src: &str) -> Vec<Token> {
         // Блочный комментарий /* ... */ (единственный многострочный).
         if c == b'/' && src.get(i + 1) == Some(&b'*') {
             let start_line = line;
-            match src[i + 2..].windows(2).position(|w| w == [b'*', b'/']) {
+            match src[i + 2..].windows(2).position(|w| w == *b"*/") {
                 Some(rel) => {
                     // считаем строки внутри комментария
                     line += src[i + 2..i + 2 + rel].iter().filter(|&&b| b == b'\n').count() as u32;
@@ -401,7 +412,7 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             }
             _ => keyword(&low).unwrap_or_else(|| classify_literal(&low)),
         };
-        push(&mut out, tok.clone(), low, line);
+        push(&mut out, tok, low, line); // Tok: Copy
         pending_file_directive = matches!(tok, Tok::Include | Tok::Libriary | Tok::File);
     }
 

@@ -193,6 +193,122 @@ pub enum Expr {
     },
 }
 
+/// AST инструкции языка скриптов Storm Engine (P2.4 / Ч5).
+///
+/// Формулировка поведения — через движение движка
+/// (refs/storm-engine/src/libs/core/src/compiler.cpp, CompileFunction):
+///
+/// - **Литералы инструкций** (compiler.cpp:5298-5331): NUMBER/FLOAT_NUMBER/
+///   STRING/UNKNOWN → CompileExpression_L7; остальные токены → "Error
+///   parsing instruction" (включая операторы сравнения — на уровне выражений
+///   они обрабатываются, на уровне инструкции нет).
+/// - **`;`** (compiler.cpp:5333): терминирует инструкцию; пустые инструкции
+///   пропускаются (while Token.Get() == SEMI_COLON).
+/// - **if** (compiler.cpp:5413-5570): `if expr` / `if expr then` / `if expr
+///   then { ...block }` / `if expr then expr ;` / `if expr then :label` /
+///   `if expr then func(...)`. Блок: `{` ... `}`, внутри — вложенные
+///   if/switch/while/for/`&`/объявления/label/`#event_handler`.
+/// - **while** (compiler.cpp:5576-5784): `while expr` / `while expr do` /
+///   `while expr do { ...block }`.
+/// - **for** (compiler.cpp:5788-5870+): `for ident = expr { ...block }`;
+///   переменная объявления-присваивания (compiler.cpp:5838-5853) — на Ч6
+///   пойдёт в VarTab функции.
+/// - **switch** (compiler.cpp:5923-6002): `switch expr : label` /
+///   `switch expr { case N: label }` — семантика резолва меток — Ч6.
+/// - **return** (compiler.cpp:5953-5967): `return` / `return expr ;`.
+/// - **`&var = expr`** (compiler.cpp:5383-5411): присваивание по адресу
+///   (адрес-оф Ч4).
+/// - **#event_handler** (compiler.cpp:6035-6068): `#event_handler ident
+///   { ... }` / `#event_handler ident : label` — объявление обработчика.
+/// - **label/метка** (compiler.cpp:5348-5359): `:label ;` — метка.
+/// - **declaration** (compiler.cpp:6103-6157, 6158-6222): `#declaration
+///   func ident(args);` / `#declaration var ident = expr;`.
+///
+/// # Отложенная семантика (Ч5/Ч6)
+///
+/// Формы с метками (`:label`), вызовами функций в теле, вложенные объявления —
+/// на уровне ФОРМЫ парсятся здесь, а резолв (какая метка/функция/переменная) —
+/// Ч6, когда будут таблицы.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stmt {
+    /// Пустая инструкция `;` или последовательность `;;;` (пропускается).
+    Empty,
+    /// Простая инструкция: выражение-литерал (compiler.cpp:5298).
+    /// Инструкции-выражения: движок вычисляет и отбрасывает результат.
+    Expr(Expr),
+    /// Присваивание по адресу `&var = expr` / `&var[expr] = expr`
+    /// (compiler.cpp:5383).
+    AssignAddr {
+        addr: AddrOf,
+        value: Box<Expr>,
+    },
+    /// `if expr` / `if expr then` / `if expr then { ... }` /
+    /// `if expr then <instr>` (compiler.cpp:5413).
+    If {
+        cond: Expr,
+        then_branch: Vec<Stmt>,
+        else_branch: Vec<Stmt>,
+        has_else: bool,
+    },
+    /// `while expr` / `while expr do` / `while expr do { ... }`
+    /// (compiler.cpp:5576).
+    While {
+        cond: Expr,
+        body: Vec<Stmt>,
+    },
+    /// `for ident = expr { ... }` (compiler.cpp:5788). Тело — блок;
+    /// переменная объявления (VarTab) — Ч6.
+    For {
+        var: String,
+        init: Box<Expr>,
+        body: Vec<Stmt>,
+    },
+    /// `switch expr : label` / `switch expr { case N: label }`
+    /// (compiler.cpp:5923).
+    Switch {
+        subject: Expr,
+        /// Тело — список case-меток; резолв — Ч6.
+        body: Vec<Stmt>,
+    },
+    /// `return` / `return expr ;` (compiler.cpp:5953).
+    Return {
+        value: Option<Expr>,
+    },
+    /// `:label ;` — метка (compiler.cpp:5348).
+    Label {
+        name: String,
+    },
+    /// `#event_handler ident { ... }` / `#event_handler ident : label`
+    /// (compiler.cpp:6035).
+    EventHandler {
+        name: String,
+        body: Vec<Stmt>,
+        /// true если форма `:label` (один вызов), false если блок.
+        is_call_form: bool,
+    },
+    /// `#declaration func ident(args);` (compiler.cpp:6103).
+    /// Прототип функции: тело идёт ОТДЕЛЬНО (function_def ниже).
+    FuncDecl {
+        name: String,
+        /// Формальные параметры (имена, lower-case).
+        params: Vec<String>,
+    },
+    /// Определение функции: `func ident(args) { ... }` или
+    /// `func ident(args) : label` (compiler.cpp:6158+).
+    FuncDef {
+        name: String,
+        params: Vec<String>,
+        body: Vec<Stmt>,
+        /// true если форма `: label` (один вызов), false если блок `{...}`.
+        is_call_form: bool,
+    },
+    /// `#declaration var ident = expr;` (compiler.cpp:6158).
+    VarDecl {
+        name: String,
+        value: Box<Expr>,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

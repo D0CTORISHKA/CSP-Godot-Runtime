@@ -112,11 +112,13 @@ D4 набросок (детально в Фазе 4) · D5 отложено (н�
 Program, НЕ от файла; дедупликация по имени как AddUnicalString; `storm-engine\`
 → RESOURCE/shared) · интеграционный тест токенизации всех 1389 скриптов (✅
 35.4 МБ / 5.5M токенов / 0 Invalid) · P2.4 парсер выражений (✅ 2026-12-23,
-`src/ast.rs` + `src/parser.rs` 1381 строк, 29 тестов в `tests/parser_test.rs`;
-грамматика L0–L7, 16 видов выражений, точные сообщения об ошибках как в
-`expression.cpp`) · Ч5 парсер инструкций (if/while/for/switch/return/объявления)
-— СЛЕДУЮЩИЙ ШАГ, за ним Ч6 врата Фазы 2 (все 1389 скриптов проходят
-preproc+lex+parse).
+`src/ast.rs` 215 строк + `src/parser.rs` 531 + `src/parser/tests.rs` 178;
+60 тестов всего (31 unit + 29 parser); грамматика L0–L7 зеркалит
+`expression.cpp:867-1645`: неассоциативный `^` (одиночное вхождение — как у
+движка), `&var[expr]` address-of, `obj.(var)`/`call s(...)` динамика, переполнение
+Int-литерала atoll→i32) · Ч5 парсер инструкций (if/while/for/switch/return/
+#event_handler/объявления) — СЛЕДУЮЩИЙ ШАГ, за ним Ч6 врата Фазы 2 (все 1389
+скриптов проходят preproc+lex+parse).
 
 **Фаза 3 — Семантика/кодоген:** P3.1 атрибуты/типы · P3.2 разрешение
 функций · P3.3 компилятор байткода · P3.4 рантайм + дифференциальные тесты.
@@ -141,6 +143,7 @@ refs/                 # референсные репозитории (git-ignor
 ```bash
 cargo test --release -p csp-formats   # интеграционные тесты читают игру из
                                        # CSP_GAME_DIR (default E:/Games/Corsairs Ship Pack)
+cargo test -p csp-vm                  # 60 тестов: lexer/preproc/parser (unit + parser_test)
 ```
 
 Полный обход 9208 текстур в debug-сборке занимает ~12 мин; `--release` ~1.5 мин.
