@@ -287,26 +287,64 @@ pub enum Stmt {
         is_call_form: bool,
     },
     /// `#declaration func ident(args);` (compiler.cpp:6103).
-    /// Прототип функции: тело идёт ОТДЕЛЬНО (function_def ниже).
-    FuncDecl {
+    /// Прототип функции: тело идёт ОТДЕЛЬНО (FuncDef ниже).
+    ///
+    /// Формы из корпуса: `extern void InitColonies();` и `native float
+    /// GetSailSpeed(int n);` — сигнатура целиком, точка с запятой.
+    /// `is_native` различает extern/native (семантика линковки — Ч6+).
+    ExternDecl {
+        /// Имя типа возврата (`void`, `int`, ...); None для формы `func`/без типа.
+        ret: Option<String>,
         name: String,
-        /// Формальные параметры (имена, lower-case).
-        params: Vec<String>,
+        /// Формальные параметры: (имя типа или None, имя параметра).
+        params: Vec<(Option<String>, String)>,
+        /// true = `native` (реализация в движке), false = `extern`.
+        is_native: bool,
     },
-    /// Определение функции: `func ident(args) { ... }` или
-    /// `func ident(args) : label` (compiler.cpp:6158+).
+    /// Определение функции.
+    ///
+    /// Основная форма корпуса — ТИПИЗИРОВАННАЯ сигнатура: `void
+    /// LAi_type_actor_Init(aref chr) { ... }` (11926 определений в 1378 файлах
+    /// Program/, return-type-ы: void 8951, int 969, bool 930, string 669,
+    /// float 322, ref 76, aref 8). `func ident(...)` (compiler.cpp:6158) в
+    /// корпусе НЕ встречается, но парсится — движок его поддерживает.
     FuncDef {
+        /// Имя типа возврата; None для формы `func`.
+        ret: Option<String>,
         name: String,
-        params: Vec<String>,
+        /// Формальные параметры: (имя типа или None, имя параметра).
+        params: Vec<(Option<String>, String)>,
         body: Vec<Stmt>,
         /// true если форма `: label` (один вызов), false если блок `{...}`.
         is_call_form: bool,
     },
-    /// `#declaration var ident = expr;` (compiler.cpp:6158).
+    /// `#declaration var ident = expr;` (compiler.cpp:6158) или типизированное
+    /// локальное объявление `int deposits = 0;` (21946 шт. в корпусе).
+    ///
+    /// `ty` — имя типа (Some для типизированной формы, None для `#declaration var`).
     VarDecl {
+        ty: Option<String>,
         name: String,
-        value: Box<Expr>,
+        /// Инициализатор; None для `int points;` (без инициализации).
+        value: Option<Box<Expr>>,
     },
+    /// Ветка switch: `case <expr>:` … до `break;` (или следующего case/}/End).
+    ///
+    /// Форма корпуса: `case 0: cirnum = "cirass1"; break;` — одна строка;
+    /// многострочные тела без фигурных скобок тоже встречаются. Границы
+    /// группы задаёт НАШ выбор AST (движок делает labels + jump table),
+    /// поэтому body собирает все инструкции до `break;`.
+    Case {
+        value: Box<Expr>,
+        body: Vec<Stmt>,
+        /// true если `break;` был поглощён как конец группы (иначе группа
+        /// закрылась на `case`/`}`/End — например, последний case без break).
+        has_break: bool,
+    },
+    /// `break;` — выход из switch/цикла (Tok::Break в лексере).
+    Break,
+    /// `continue;` — следующий виток цикла (Tok::Continue в лексере).
+    Continue,
 }
 
 #[cfg(test)]

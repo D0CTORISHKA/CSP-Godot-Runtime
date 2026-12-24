@@ -170,7 +170,7 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 | Ч2 лексер | ✅ 2026-12-22 | `src/lexer.rs` | 18 unit (lexer+preproc) + 1 интеграционный |
 | Ч3 препроцессор | ✅ 2026-12-22 | `src/preproc.rs` | (входит в 18) |
 | Ч4 выражения | ✅ 2026-12-23 | `src/ast.rs`, `src/parser.rs` | 29 (`tests/parser_test.rs`) |
-| Ч5 инструкции | 🔶 в работе 2026-12-23 | `src/parser.rs`, `src/lexer.rs` | 26 (`tests/instruction_parser_test.rs`) |
+| Ч5 инструкции | 🔶 в работе 2026-12-24 | `src/parser.rs`, `src/lexer.rs` | 26 (`tests/instruction_parser_test.rs`) + корпусной `tests/parse_all_test.rs` (🔴 WIP, пока не гоняется как hard-assert) |
 
 **Врата Ч2 (интеграционный `lex_all_test.rs`):** все **1389** `.c` из `E:\Games\Corsairs
 Ship Pack\Program` → 5 545 807 токенов, 0 Invalid.

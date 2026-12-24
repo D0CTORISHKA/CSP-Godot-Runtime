@@ -81,6 +81,17 @@ fn is_aux(tok: Tok) -> bool {
     matches!(tok, Tok::Comment | Tok::LineFeed | Tok::File | Tok::Include)
 }
 
+/// Токен — ключевое слово типа (Ч5.1: типизированные объявления)?
+/// `bool` уже свёрнут лексером в TInt (lexer.rs:166), поэтому имя "bool"
+/// не восстанавливается — типизация в нашем слое = категория int.
+fn is_type_tok(tok: Tok) -> bool {
+    matches!(
+        tok,
+        Tok::TVoid | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
+            | Tok::TRef | Tok::TARef | Tok::TPtr
+    )
+}
+
 /// Парсер выражений: рекурсивный спуск L0→L7 (зеркало expression.cpp).
 #[derive(Debug, Clone)]
 pub struct Parser {
@@ -574,12 +585,44 @@ impl Parser {
             Tok::Switch => self.parse_switch(),
             Tok::Return => self.parse_return(),
             Tok::EventHandler => self.parse_event_handler(),
+            // Ч5.1: extern/native-прототипы, case/break, func-формы, типы.
+            Tok::Break => {
+                self.bump();
+                Ok(Stmt::Break)
+            }
+            Tok::Continue => {
+                self.bump();
+                Ok(Stmt::Continue)
+            }
+            Tok::Extern => self.parse_extern(false),
+            Tok::Native => self.parse_extern(true),
+            Tok::Case => self.parse_case(),
+            Tok::Func => {
+                // `func Foo(...) {...}` — форма без явного типа возврата.
+                let name = {
+                    self.bump(); // 'func'
+                    self.expect_ident()?
+                };
+                let params = self.parse_typed_params()?;
+                let (body, is_call_form) = self.parse_handler_body()?;
+                Ok(Stmt::FuncDef {
+                    ret: None,
+                    name,
+                    params,
+                    body,
+                    is_call_form,
+                })
+            }
             // #declaration func/var — объявления функций и переменных (Ч5.1, parser.rs:745).
             Tok::Declaration => self.parse_declaration(),
             Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
             | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid
             | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
             | Tok::StrLit | Tok::LParen | Tok::Call => {
+                // Тип токен в начале инструкции — объявление, не выражение.
+                if is_type_tok(self.peek()) {
+                    return self.parse_typed_head();
+                }
                 // Выражение-инструкция: движок вычисляет и отбрасывает.
                 let expr = self.parse_expression()?;
                 self.expect(Tok::Semi)?;
@@ -744,17 +787,22 @@ impl Parser {
     /// Движок (compiler.cpp:6103-6222): Token.Get() == HASH_DIRECTIVE(declaration)
     /// → Token.Get() == FUNC или VAR → разбор.
     ///
-    /// Пока не подключён к parse_instruction — будет в Этапе 4 (Ч4: declarations).
-    #[allow(dead_code)]
+    /// Форма `func` в корпусе не встречается (Ч5.1) — разобрана как прототип
+    /// (ExternDecl, ret=None): движок трактует её как extern-объявление.
     fn parse_declaration(&mut self) -> PResult<Stmt> {
         self.bump(); // '#declaration'
         match self.peek() {
             Tok::Func => {
                 self.bump(); // 'func'
                 let name = self.expect_ident()?;
-                let params = self.parse_params()?;
+                let params = self.parse_typed_params()?;
                 self.expect(Tok::Semi)?;
-                Ok(Stmt::FuncDecl { name, params })
+                Ok(Stmt::ExternDecl {
+                    ret: None,
+                    name,
+                    params,
+                    is_native: false,
+                })
             }
             Tok::Var => {
                 self.bump(); // 'var'
@@ -762,11 +810,163 @@ impl Parser {
                 self.expect(Tok::Eq)?;
                 let value = self.parse_expression()?;
                 self.expect(Tok::Semi)?;
-                Ok(Stmt::VarDecl { name, value: Box::new(value) })
+                Ok(Stmt::VarDecl {
+                    ty: None,
+                    name,
+                    value: Some(Box::new(value)),
+                })
             }
             other => Err(self.err(format!(
                 "Expected 'func' or 'var' after #declaration, got {:?}", other))),
         }
+    }
+
+    /// `extern void InitColonies();` / `native float GetSailSpeed(int n);`
+    ///
+    /// Прототипы функции из корпуса: тип возврата, имя, типизированный список
+    /// параметров, точка с запятой. Тип возврата может отсутствовать
+    /// (`extern Foo();`) — тогда ret=None. `is_native` различает ключевые слова.
+    fn parse_extern(&mut self, is_native: bool) -> PResult<Stmt> {
+        self.bump(); // 'extern' | 'native'
+        let ret = if is_type_tok(self.peek()) {
+            Some(self.bump().type_name())
+        } else {
+            None
+        };
+        let name = self.expect_ident()?;
+        let params = self.parse_typed_params()?;
+        self.expect(Tok::Semi)?;
+        Ok(Stmt::ExternDecl {
+            ret,
+            name,
+            params,
+            is_native,
+        })
+    }
+
+    /// Типизированное определение функции на уровне инструкций:
+    /// `void LAi_type_actor_Init(aref chr) { ... }` (11926 в корпусе Program/).
+    ///
+    /// Если после параметров стоит `;` — это прототип, а не определение:
+    /// возвращаем ExternDecl (тело отсутствует).
+    fn parse_typed_func_def(&mut self) -> PResult<Stmt> {
+        let ret = self.bump().type_name(); // имя типа возврата
+        let name = self.expect_ident()?;
+        let params = self.parse_typed_params()?;
+        if self.peek() == Tok::Semi {
+            self.bump();
+            return Ok(Stmt::ExternDecl {
+                ret: Some(ret),
+                name,
+                params,
+                is_native: false,
+            });
+        }
+        let (body, is_call_form) = self.parse_handler_body()?;
+        Ok(Stmt::FuncDef {
+            ret: Some(ret),
+            name,
+            params,
+            body,
+            is_call_form,
+        })
+    }
+
+    /// `case <expr>:` … до `break;` / следующего `case` / `}` / конца потока.
+    ///
+    /// Форма корпуса: `case 0: cirnum = "cirass1"; break;` — одна строка.
+    /// Границы группы — наш выбор AST (движок делает метки + jump table, Ч6),
+    /// поэтому группа = все инструкции до `break;` (has_break) либо до
+    /// `case`/`}`/End (has_break=false).
+    fn parse_case(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'case'
+        let value = self.parse_expression()?;
+        self.expect(Tok::Label)?; // ':'
+        let mut body = Vec::new();
+        let mut has_break = false;
+        loop {
+            match self.peek() {
+                Tok::Break => {
+                    self.bump();
+                    has_break = true;
+                    break;
+                }
+                Tok::Case | Tok::RBrace | Tok::End => break,
+                _ => body.push(self.parse_statement()?),
+            }
+        }
+        Ok(Stmt::Case {
+            value: Box::new(value),
+            body,
+            has_break,
+        })
+    }
+
+    /// Типизированное локальное объявление: `int deposits = 0;` / `int points;`
+    /// (21946 шт. в корпусе).
+    ///
+    /// Пока один декларатор на инструкцию; `int a = 1, b = 2;` — Ч5.2.
+    fn parse_typed_var_decl(&mut self) -> PResult<Stmt> {
+        let ty = self.bump().type_name();
+        let name = self.expect_ident()?;
+        let value = if self.peek() == Tok::Eq {
+            self.bump();
+            Some(Box::new(self.parse_expression()?))
+        } else {
+            None
+        };
+        if self.peek() == Tok::Semi {
+            self.bump();
+        }
+        Ok(Stmt::VarDecl {
+            ty: Some(ty),
+            name,
+            value,
+        })
+    }
+
+    /// Разрешение неоднозначности «тип в начале инструкции»:
+    /// `int x = 0;` (объявление) vs `void Init() {...}` (определение функции)
+    /// vs `void Init();` (прототип).
+    ///
+    /// Отличаем по двум следующим токенам: `Ident LParen` → функция, иначе
+    /// переменная. Токены End не смущают: после них ничего не бывает.
+    fn parse_typed_head(&mut self) -> PResult<Stmt> {
+        let after_type = self.toks.get(self.pos + 1).map(|t| t.tok).unwrap_or(Tok::End);
+        let after_ident = self.toks.get(self.pos + 2).map(|t| t.tok).unwrap_or(Tok::End);
+        if after_type == Tok::Ident && after_ident == Tok::LParen {
+            self.parse_typed_func_def()
+        } else {
+            self.parse_typed_var_decl()
+        }
+    }
+
+    /// Список параметров с типами: `(int n)` / `(aref chr, int count)` / `()`.
+    ///
+    /// Тип параметра необязателен (`(n)` → (None, "n")).
+    fn parse_typed_params(&mut self) -> PResult<Vec<(Option<String>, String)>> {
+        self.expect(Tok::LParen)?;
+        let mut params = Vec::new();
+        if self.peek() == Tok::RParen {
+            self.bump();
+            return Ok(params);
+        }
+        loop {
+            let ty = if is_type_tok(self.peek()) {
+                Some(self.bump().type_name())
+            } else {
+                None
+            };
+            let name = self.expect_ident()?;
+            params.push((ty, name));
+            if self.peek() == Tok::Comma {
+                self.bump();
+                continue;
+            }
+            break;
+        }
+        self.expect(Tok::RParen)?;
+        Ok(params)
     }
 
     /// Тело обработчика/функции: блок `{...}` или `: label ;`.

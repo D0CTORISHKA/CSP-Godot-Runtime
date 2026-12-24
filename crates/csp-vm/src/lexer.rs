@@ -151,6 +151,29 @@ pub struct Token {
     pub line: u32,
 }
 
+impl Token {
+    /// Имя типа токен-ключевого слова как строку для AST
+    /// (`void`/`int`/`float`/`string`/`object`/`ref`/`aref`/`ptr`).
+    ///
+    /// Вызывать только на is_type_tok-токенах. `bool` → "int" (см. keyword()).
+    pub fn type_name(&self) -> String {
+        match self.tok {
+            Tok::TVoid => "void".to_string(),
+            Tok::TInt => "int".to_string(),
+            Tok::TFloat => "float".to_string(),
+            Tok::TStr => "string".to_string(),
+            Tok::TObject => "object".to_string(),
+            Tok::TRef => "ref".to_string(),
+            Tok::TARef => "aref".to_string(),
+            Tok::TPtr => "ptr".to_string(),
+            other => {
+                // Недостижимо при правильном использовании; не паникуем.
+                format!("{:?}", other).to_ascii_lowercase()
+            }
+        }
+    }
+}
+
 /// Ключевые слова → токен (регистронезависимо; см. Keywords[] в token.cpp).
 fn keyword(s: &str) -> Option<Tok> {
     // s уже в lower-case
