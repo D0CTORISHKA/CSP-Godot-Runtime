@@ -242,6 +242,15 @@ pub enum Stmt {
         addr: AddrOf,
         value: Box<Expr>,
     },
+    /// Присваивание в lvalue-путь: `x = e`, `pchar.x = e`, `a[0] = e`,
+    /// `str = e` (compiler.cpp:5354-5381: движок после выражения-инструкции
+    /// видит OP_EQUAL и компилирует SET/SET_STRING по форме target).
+    /// Движок разрешает lvalue только VAR/LOCAL_VARIABLE/STRING_VAR/VARIABLE —
+    /// валидация формы target на этапе кодогенерации (Ч6).
+    Assign {
+        target: Box<Expr>,
+        value: Box<Expr>,
+    },
     /// `if expr` / `if expr then` / `if expr then { ... }` /
     /// `if expr then <instr>` (compiler.cpp:5413).
     If {

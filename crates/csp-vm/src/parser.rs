@@ -641,8 +641,16 @@ impl Parser {
                 if is_type_tok(self.peek()) {
                     return self.parse_typed_head();
                 }
-                // Выражение-инструкция: движок вычисляет и отбрасывает.
+                // Выражение-инструкция: движок вычисляет и отбрасывает;
+                // но если после выражения идёт `=`, это присваивание
+                // (compiler.cpp:5354-5381, OP_EQUAL в compile-цикле).
                 let expr = self.parse_expression()?;
+                if self.peek() == Tok::Eq {
+                    self.bump();
+                    let value = self.parse_expression()?;
+                    self.expect(Tok::Semi)?;
+                    return Ok(Stmt::Assign { target: Box::new(expr), value: Box::new(value) });
+                }
                 self.expect(Tok::Semi)?;
                 Ok(Stmt::Expr(expr))
             }

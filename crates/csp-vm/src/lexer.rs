@@ -212,8 +212,6 @@ fn keyword(s: &str) -> Option<Tok> {
         "continue" => Tok::Continue,
         "goto" => Tok::Goto,
         "return" => Tok::Return,
-        "func" => Tok::Func,
-        "var" => Tok::Var,
         ":" => Tok::Label,
         "{" => Tok::LBrace,
         "}" => Tok::RBrace,
