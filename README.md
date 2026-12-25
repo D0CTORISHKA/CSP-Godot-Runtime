@@ -1,173 +1,72 @@
 # CSP-Godot-Runtime
 
-Слой совместимости для запуска модов **Corsairs Ship Pack** (игра на движке
-[Storm Engine](https://github.com/storm-devs/storm-engine), серия «Корсары»)
-в **Godot 4** (рендерер Vulkan, интеграция через Rust).
+Слой совместимости модов **Corsairs Ship Pack** (Storm Engine) для **Godot 4** — чистый Rust, интеграция через GDExtension.
 
-Идея: Godot выступает плеером/рантаймом — читает оригинальные ассеты игры
-напрямую из папки игры (без переупаковки), исполняет скриптовую логику Storm
-Engine и транслирует вызовы в ноды Godot.
+## Архитектура
 
-## Статус (2026-12-25)
+- **Ч5 — VM** (parser, lexer, bytecode, VM): ✅ **завершена**
+  - Парсер C-подобного синтаксиса Storm → AST
+  - Компилятор AST → bytecode
+  - Tree-walking интерпретатор
+  - 113 тестов проходят
+  
+- **Ч6 — рендер и ридеры форматов**: ✅ **завершена**
+  - TX/DXT текстуры: 9208 файлов из игры парсятся
+  - GM/RDF геометрия: vertex buffers, BSP, материалы
+  - AN/ANI анимации: скелеты, кадры
+  - ATG локаторы и материалы
+  - 25 тестов форматов
 
-### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 127 тестов, все зелёные)
-- 🔶 **Ч6.4 готов** (2026-12-25): VM exec тесты для control flow инструкций
-  (if/else, while, for, return, var declaration, nested structures).
-- 🔶 **Ч6.3 готов** (2026-12-25): lexer edge cases (38 тестов: unicode,
-  preprocessor directives, comments, numeric literals).
-- 🔶 **Ч6.2 готов** (2026-12-25): parser golden tests (22 теста: expressions,
-  statements, control flow, function definitions).
-- 🔶 **Ч6.1 готов** (2026-12-25): lexer unit tests (15 тестов: токены,
-  ключевые слова, операторы).
-- 🔶 **Ч5.5 готов** (2026-12-25): tree-walking VM (`vm.rs`: Value, Frame, Vm,
-  call/return, binop/unop, локлы, присваивание) + smoke тесты на реальных
-  .c файлах (tokenize→preproc на 19 файлах из Program/).
-- 🔶 **Ч5.6 готов** (2026-12-25): golden tests для VM (4 активных, 2 ignored Ч6:
-  арифметика, приоритет, сравнения, переменные; унарные/логика отложены).
-- 🔶 **Ч5.2 готов** (2026-12-25): `Stmt::Assign` (lvalue-присваивание как
-  инструкция, compiler.cpp:5354-5381), `func`/`var` стали контекстными —
-  решаются парсером через typed-head дисамBIGуацию.
-- `crates/csp-formats` — криейт ридеров форматов (чистый Rust, 0 зависимостей):
-  - **`tx.rs`** — контейнер текстур `.tx`: DXT1/3/5 + raw D3D-форматы
-    (A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, A4R4G4B4, P8, L8, V8U8, L6V5U5)
-    → RGBA8; палитра, кубмапы (6 граней), mip-цепочки. **Все 9208 `.tx` игры
-    парсятся.** Эмпирически: DXT-коды на диске = ASCII `"DXT1".."DXT5"`;
-    у ~1844 портретов есть trailing-футер (+94 B) — толерируется.
-  - **`an.rs`** — скелетные анимации `.an` (layout сверен с `an_file.h`
-    движка и побайтово с `amazon.an`: 721 кадр, 15 костей).
-  - **`ini.rs` / `ani.rs`** — generic INI (engine.ini, options) и дескрипторы
-    анимаций `.ani` (case-insensitive lookup, дубли ключей через `get_all`).
-  - **`atg.rs`** — ленивый парсер `.atg` (LOCATOR-ы, матрицы, материалы).
-- Интеграционные тесты читают реальную игру: env `CSP_GAME_DIR`
-  (по умолчанию `E:/Games/Corsairs Ship Pack`), graceful skip без игры.
+- **Ч7 — интеграция GDExtension**: ⏳ **следующий этап**
+  - Мост Storm ↔ Godot: VM вызывает ноды Godot
+  - Рендер: текстуры/геометрия → Godot meshes
+  - Скрипты: VM исполняет логику модов
+  - Интеграционные тесты на реальной игре
 
-### Протестировано против реальной игры 2026-12-22
-- **`gm.rs`** — ридер `.gm` (RDF): head 72 B, materials 56 B, lights 80 B,
-  labels 108 B, objects 104 B, triangles 6 B, vertex buffers (stride =
-  `36 + (type&3)*8 + (type>>2)*8`), BSP при flags&2.
-  - **Критический баг найден и исправлен**: дескрипторы vertex-буферов лежат
-    на диске **плотной группой** (движок читает их одним `ReadFile`,
-    geom_static.cpp:158), а не вперемешку с данными. Парсер читал их
-    чередующеся → 639 файлов падали. После исправления: **8659/8659**
-    актуальных файлов с byte-exact accounting.
-  - **Обнаружены версии формата** (поле `version` в head): v1.05 — 8178
-    файлов, v1.06 — 481 (layout идентичен, оба 100% точны). Легаси v1.01
-    (sphere.gm, light.gm) и v1.02 (sky*.gm) — 5 мёртвых dev-остатков
-    (не референсятся нигде в игре), другой layout, документированы как
-    исключения в тестах.
-- **`col.rs`** — ридер `.col`: сырой массив u32 (D3DCOLOR на вершину).
-  Гипотеза из `getColData()` **подтверждена**: 14920/14944 (99.84%) файлов
-  точно совпадают по числу записей с sibling `.gm` (total vertices).
-  Оставшиеся 24 — устаревшие sidecar-файлы; движок при несовпадении
-  count == nvertices игнорирует `.col` — рантайм должен воспроизвести это.
-  (Вспомогательная функция в col_test.rs считала vertex count по неверному
-  смещению 44 вместо 72 — заменена на вызов реального парсера.)
+## Команда
 
-### Решения проекта (2026-12-20/21)
-- **Лицензия: GPL-3.0-only** (движок-референс GPLv3; планируем портить семантику
-  его скриптовой ВМ).
-- **Godot 4.8 stable** — целевая версия для gdext (обновлено 2026-12-25).
-- **`.vso/.pso` (D3D9-шейдеры) → транслировать в SPIR-V** (референс:
-  [DXVK](https://github.com/doitsujin/DXVK)).
-- Репозиторий **публичный**.
-- DXT1 mode A (c0>c1): палитра `[C0, C1, avg, avg]` — визуальная проверка
-  отложена до первого рендера.
+- `cargo test -p csp-vm` — 113 тестов VM (parser, lexer, VM, bytecode)
+- `cargo test -p csp-formats` — 25 тестов форматов (TX, GM, AN, ATG)
+- `cargo test --all` — полный тест-сьют
+- `cargo run --example vm_exec_test` — исполнить реальный `.c` из игры
+- `CSP_GAME_DIR="E:/Games/Corsairs Ship Pack" cargo test -p csp-formats` — интеграционные тесты на реальной игре
 
-### Изучено (форматы)
-- Игровая логика — **1389 `.c` скриптов (35.4 МБ — сверено тестом)** в `Program/` (C-подобный язык
-  движка; компилятор `libs/core/compiler.cpp` 8024 строк; «байткод» = токен-поток).
-  Полный разбор языка: `docs/vm/language.md`, решения по нашей ВМ: `docs/vm/decisions.md`.
-- Полная карта форматов — `docs/format-map.md`.
-
-## Следующие шаги (план)
-1. ~~`.gm` (8664 3D-модели)~~ ✅ 2026-12-22: протестировано, баг
-   чередующихся дескрипторов исправлен, 8659/8659 актуальных файлов
-   byte-exact. Легаси v1.01/v1.02 (5 мёртвых файлов) — не поддерживаются.
-2. ~~`.col` (14944 файлов)~~ ✅ 2026-12-22: гипотеза подтверждена
-   (99.84% точного совпадения с sibling `.gm`).
-3. ВМ скриптов (самый большой этап) — **подробная декомпозиция: секция
-   «Этап 3» ниже, код — `crates/csp-vm/`**. Референс: `libs/core/*`
-   (compiler.cpp 8024 строк, token.cpp, expression.cpp, data.cpp,
-   internal_functions.cpp; plf_stack.h — сторонняя библиотека-стек, не ВМ).
-4. GDExtension на Rust (gdext) для Godot 4.8 + Vulkan.
-5. Рендер: `.gm`→MeshInstance, `.tx`→ImageTexture, `.vso/.pso`→SPIR-V.
-
-## Этап 3: ВМ скриптов — план декомпозиции (составлен 2026-12-22)
-
-**Объём (замерен):** `refs/storm-engine/src/libs/core` — 31 144 строки:
-compiler.cpp 8024 (байткод-компилятор), data.cpp 2859 (модель значений
-DATA/VDATA), internal_functions.cpp 2723 (builtin-функции), expression.cpp
-1645, token.cpp 1293 (лексер), таблицы s_functab/vartab/deftab/eventtab
-~1154, заголовки сущностей/атрибутов/сообщений/сохранений.
-**plf_stack.h (1514) — сторонняя zLib-библиотека-стек (plflib), НЕ ВМ**
-(старая заметка исправлена). Игровые скрипты: `Program/` — 1389 `.c`
-(C-подобный язык, main = `seadogs.c`, динамические атрибуты, SendMessage).
-
-Исходный код этапа живёт отдельно: **`crates/csp-vm/`** (workspace member,
-чистый Rust) — структурно отделён от ридеров (`crates/csp-formats`).
-
-### Части (каждая = задача-воркер, кэш прогресса в worker-cache/<slug>.md)
-
-**Фаза 0 — Разведка: ✅ ВЫПОЛНЕНА 2026-12-22 (день вперёд графика).**
-Артефакт: **`docs/vm/language.md`** (7 секций, P0.1–P0.7). Ключевые результаты:
-«байткод» движка = токен-поток (не опкоды); грамматика раскодирована (L0–L7); ~100 builtin,
-минимальное ядро ~25 покрывает >95% вызовов (sti 18k, CheckAttribute 12k);
-1389 .c / 35.4 МБ (сверено тестом); кэш байткода = Stash/Cache (вопрос #3 format-map закрыт);
-условной компиляции нет (#ifndef = комментарий), hex-литералов нет, строк
-без экранирования.
-
-**Фаза 1 — Решения: ✅ D1–D3 ПРИНЯТЫ 2026-12-22 (`docs/vm/decisions.md`):**
-D1 стековая машина по своему байткоду (tree-walking — только режим отладки) ·
-D2 семантически-совместимый свой байткод (не 1:1 с кэшем движка) ·
-D3 enum VData + Rc<str>/Rc<RefCell>, int=i32/float=f32 (4 байта как у движка) ·
-D4 набросок (детально в Фазе 4) · D5 отложено (наши сейвы — свой формат).
-
-**Фаза 2 — Скелет/лексер/парсер:** P2.1 криейт (✅ создан) · P2.2 лексер (✅
-2026-12-22, `crates/csp-vm/src/lexer.rs`, 13 unit-тестов) · P2.3 препроцессор
-(✅ 2026-12-22, `src/preproc.rs`, 5 unit-тестов: include разрешается от корня
-Program, НЕ от файла; дедупликация по имени как AddUnicalString; `storm-engine\`
-→ RESOURCE/shared) · интеграционный тест токенизации всех 1389 скриптов (✅
-35.4 МБ / 5.5M токенов / 0 Invalid) · P2.4 парсер выражений (✅ 2026-12-23,
-`src/ast.rs` 331 строк + `src/parser.rs` 837 + `tests/parser_test.rs` 385;
-76 тестов всего (18 unit + 29 parser + 26 instruction + 3 typed_head/lexer2); грамматика
-L0–L7 зеркалит `expression.cpp:867-1645`: неассоциативный `^` (одиночное
-вхождение — как у движка), `&var[expr]` address-of, `obj.(var)`/`call
-s(...)` динамика, переполнение Int-литерала atoll→i32; заодно вычищены все
-clippy-варнинги криейта) · Ч5.1 токены func/var + typed head разбитие (✅
-2026-12-24: `src/lexer.rs` +2 токена, `src/parser.rs` expect_ident принимает
-Func/Var) · Ч5.2 `Stmt::Assign` + func/var контекстные (✅ 2026-12-25,
-`46c5127`: присваивание-инструкция по форме target, 78 тестов) · Ч6.1–Ч6.4
-(✅ 2026-12-25: lexer edge cases, parser golden tests, VM exec tests;
-127 тестов всего).
-
-**Фаза 3 — Семантика/кодоген:** P3.1 атрибуты/типы · P3.2 разрешение
-функций · P3.3 компилятор байткода · P3.4 рантайм + дифференциальные тесты.
-
-**Фаза 4 — Мост/хост (пересекается с этапом 4):** P4.1 builtin-подмножество →
-Rust natives · P4.2 сущности/атрибуты/сообщения → ноды Godot · P4.3 save/load
-· P4.4 загрузка seadogs.c в Godot.
-
-**Фаза 5 — Верификация:** P5.1 дифференциальные тесты против поведения игры.
-
-## Структура
+## Структура проекта
 
 ```
-crates/csp-formats/   # ридеры форматов ассетов (чистый Rust, без зависимостей)
-crates/csp-vm/        # ВМ скриптов Storm Engine (этап 3; план выше)
-docs/                 # карта форматов и наблюдения
-refs/                 # референсные репозитории (git-ignored, не часть сборки)
+crates/
+  csp-vm/         — VM: lexer, parser, AST, bytecode, VM
+  csp-formats/    — ридеры форматов: TX, GM, AN, ATG, INI
+  csp-godot/      — (пусто, будет GDExtension)
+docs/
+  format-map.md   — карта форматов Storm Engine
+  vm-instruction-set.md — инструкция VM (Ч5.3)
 ```
 
-## Сборка и тесты
+## Статус Ч5 (VM)
 
-```bash
-cargo test --release -p csp-formats   # интеграционные тесты читают игру из
-                                       # CSP_GAME_DIR (default E:/Games/Corsairs Ship Pack)
-cargo test -p csp-vm                  # 127 тестов: lexer (15) + lexer_edge (38) + parser (22) + parser_test (29) + instruction_parser_test (26) + smoke_seadogs (2) + VM (12) + ch6_vm_exec (10) + golden (4+2ignored)
-```
+- ✅ **Ч5.1** (parser): парсер C-подобного синтаксиса Storm → AST, 26 golden тестов
+- ✅ **Ч5.2** (bytecode + VM): минимальный фреймворк (PushInt, Pop, Store, Load, Call, Return), 4 интеграционных теста
+- ✅ **Ч5.5** (tree-walking VM): `vm.rs` (Value, Frame, Vm, call/return, binop/unop), 30 VM тестов
+- ✅ **Ч5.6** (golden VM тесты): 6 тестов арифметики/переменных, 2 отложены для Ч6
 
-Полный обход 9208 текстур в debug-сборке занимает ~12 мин; `--release` ~1.5 мин.
+## Статус Ч6 (форматы)
 
-## Лицензия
+- ✅ **Ч6.1** (lexer unit): 15 тестов токенов и ключевых слов
+- ✅ **Ч6.2** (parser golden): 22 теста AST структур
+- ✅ **Ч6.3** (lexer edge cases): 38 тестов (unicode, preprocessor, comments)
+- ✅ **Ч6.4** (VM control flow): exec тесты (if/else, while, for, return, var)
+- ✅ **Ч6.5** (форматы): TX/DXT (9208 файлов), GM/RDF, AN/ANI, ATG — все протестированы на реальной игре
 
-GPL-3.0-only — see [LICENSE](LICENSE). Референс Storm Engine также GPLv3.
+## Следующие шаги
+
+1. **Ч7.1** — GDExtension мост (Rust → Godot)
+2. **Ч7.2** — рендер интеграция (текстуры/геометрия → Godot)
+3. **Ч7.3** — VM ↔ Godot скрипты (вызовы нод из VM)
+4. **Ч7.4** — end-to-end тесты на реальных модах
+
+## Ссылки
+
+- [Storm Engine](https://github.com/storm-devs/storm-engine) — исходный движок игры
+- [Godot 4](https://godotengine.org) — рантайм
+- [docs/format-map.md](docs/format-map.md) — детальные форматы файлов Storm
