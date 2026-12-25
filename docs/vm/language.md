@@ -170,10 +170,10 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 | Ч2 лексер | ✅ 2026-12-22 | `src/lexer.rs` | 18 unit (lexer+preproc) + 1 интеграционный |
 | Ч3 препроцессор | ✅ 2026-12-22 | `src/preproc.rs` | (входит в 18) |
 | Ч4 выражения | ✅ 2026-12-23 | `src/ast.rs`, `src/parser.rs` | 29 (`tests/parser_test.rs`) |
-| Ч5 инструкции | 🔶 в работе 2026-12-24 | `src/parser.rs`, `src/lexer.rs` | 26 (`tests/instruction_parser_test.rs`) + корпусной `tests/parse_all_test.rs` (🔴 WIP, пока не гоняется как hard-assert) |
+| Ч5 инструкции | 🔶 Ч5.2 готов 2026-12-25 (`46c5127`); Ч5.3 VM-фрейм — следующий | `src/parser.rs`, `src/lexer.rs`, `src/ast.rs` | 26 (`tests/instruction_parser_test.rs`) + корпусной `tests/parse_all_test.rs` (🔴 ignored, врата Ч6 1389/1389) |
 
-**Тесты всего: 56 зелёных** (`cargo test -p csp-vm`): lib 18, `instruction_parser_test` 26,
-`parser_test` 29 (+ 2 ignored: `lex_all_test` и `parse_all_test` — корпусные, WIP Ч5.1).
+**Тесты всего: 78 зелёных** (`cargo test --release -p csp-vm`): lib 18, `instruction_parser_test` 26,
+`parser_test` 29 (+ 1 ignored: `parse_all_test` — корпусной, врата Ч6).
 
 **Корпусная диагностика Ч5.1** (`parse_all_test`, E:\Games\Corsairs Ship Pack\Program):
 1389 файлов → **16 ok / 1373 fail**, 0 warnings. Топ-классы инцидентов:
@@ -190,10 +190,15 @@ Option<String>` (вместо `HashDirective(String)`), разбор прогр�
 **Воспроизведено ограничение Storm one-to-one** (`expected '('`, `expected ';'`,
 `expected declaration/statement`) — парсер ведёт себя как референс, не «чище» его.
 
-**План Ч5 (порядок работ):** Ч5.2 метки+`goto` → Ч5.3 `for` → Ч5.4 не делать (`switch`
-в этой игре фактически не используется, 2208 вхождений — в основном `switch`-идентификаторы
-в других контекстах; проверить один раз grep'ом и зафиксировать). Затем Ч6: `FuncTab`/
-`VarTab` (тип-резолв, `check_type`), снятие `#[ignore]` с `parse_all_test` → 1389/1389.
+**Ч5.2 сделано 2026-12-25:** `Stmt::Assign { target, value }` — присваивание как
+инструкция (движок после выражения-инструкции видит OP_EQUAL → SET/SET_STRING по форме
+target; валидация lvalue отложена на кодогенерацию); `func`/`var` убраны из
+зарезервированных слов лексера — стали контекстными, парсер решает через typed-head
+дисамBIGуацию.
+
+**План Ч5.3+:** Ч5.3 VM-фрейм (locals, стек, аргументы — первый исполняемый код) →
+Ч6: `FuncTab`/`VarTab` (тип-резолв, `check_type`), снятие `#[ignore]` с `parse_all_test`
+→ 1389/1389 (врата Фазы 2) → Ч7: IR + кодоген.
 
 ## Выводы для csp-vm
 
