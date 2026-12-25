@@ -148,9 +148,10 @@ impl Parser {
     }
 
     /// Ожидаемый идентификатор (UNKNOWN у движка): токен Ident с данными.
+    /// Ч5.2: Принимает также Func/Var как имена функций.
     pub fn expect_ident(&mut self) -> PResult<String> {
         let t = self.current().clone();
-        if t.tok == Tok::Ident {
+        if t.tok == Tok::Ident || t.tok == Tok::Func || t.tok == Tok::Var {
             Ok(self.bump().data)
         } else {
             Err(self.err(format!("ожидался идентификатор, получен {:?}", t.tok)))
@@ -410,6 +411,29 @@ impl Parser {
             }
             // Идентификатор (UNKNOWN) — диспетчер по следующему токену.
             Tok::Ident => self.ident_path(),
+            // Ч5.2: Func/Var может быть ключевым словом в выражении (например, var x=...).
+            Tok::Func | Tok::Var => {
+                // Если это ключевое слово func/var, обрабатываем как объявление функции/переменной.
+                // Но если это имя функции в выражении — должна быть скобка после.
+                let tok = self.peek();
+                if self.peek() == Tok::LParen {
+                    // func form или var form в выражении — обрабатываем.
+                    self.bump(); // пропустить Func/Var
+                    if tok == Tok::Func {
+                        // func name(...) — это функция в выражении, но у нас нет контекста.
+                        // Вернуть как есть — парсер инструкций разберётся.
+                        return Err(self.err(format!("Func в выражении не поддерживается")));
+                    } else {
+                        // var — это объявление переменной в выражении.
+                        // Но expr не может содержать var decl, поэтому ошибка.
+                        return Err(self.err(format!("var в выражении не поддерживается")));
+                    }
+                }
+                // Если после Func/Var нет скобки — это имя переменной (Ident).
+                // Вернуть как Ident, чтобы идент_путь мог обработать.
+                let tok = self.bump();
+                Ok(Expr::Ident(tok.data))
+            }
             // Всё прочее (End, ';', ')', ']', keywords, directives, Invalid...)
             // → default-ветка движка: SetError(ERR_INVALID_EXPRESSION)
             // (expression.cpp:1636-1644).
@@ -597,29 +621,23 @@ impl Parser {
             Tok::Extern => self.parse_extern(false),
             Tok::Native => self.parse_extern(true),
             Tok::Case => self.parse_case(),
-            Tok::Func => {
-                // `func Foo(...) {...}` — форма без явного типа возврата.
-                let name = {
-                    self.bump(); // 'func'
-                    self.expect_ident()?
-                };
-                let params = self.parse_typed_params()?;
-                let (body, is_call_form) = self.parse_handler_body()?;
-                Ok(Stmt::FuncDef {
-                    ret: None,
-                    name,
-                    params,
-                    body,
-                    is_call_form,
-                })
-            }
+            // Ч5.1: Func/Var в начале инструкции — функция или переменная без явного типа.
+            // Func — это имя функции, а не токен 'func', поэтому обрабатываем через Ident.
             // #declaration func/var — объявления функций и переменных (Ч5.1, parser.rs:745).
             Tok::Declaration => self.parse_declaration(),
             Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
-            | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid
+            | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid | Tok::Func | Tok::Var
             | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
             | Tok::StrLit | Tok::LParen | Tok::Call => {
-                // Тип токен в начале инструкции — объявление, не выражение.
+                // Ч5.1: Func/Var в начале инструкции — функция или переменная без явного типа.
+                if self.peek() == Tok::Func {
+                    return self.parse_func_form();
+                }
+                if self.peek() == Tok::Var {
+                    self.bump(); // пропустить 'var'
+                    return self.parse_typed_var_decl();
+                }
+                // Тип токен в начале инструкции — объявление или определение функции.
                 if is_type_tok(self.peek()) {
                     return self.parse_typed_head();
                 }
@@ -931,6 +949,21 @@ impl Parser {
     ///
     /// Отличаем по двум следующим токенам: `Ident LParen` → функция, иначе
     /// переменная. Токены End не смущают: после них ничего не бывает.
+    /// `func Foo(params) { ... }` — форма без явного типа возврата.
+    fn parse_func_form(&mut self) -> PResult<Stmt> {
+        self.bump(); // 'func'
+        let name = self.expect_ident()?;
+        let params = self.parse_typed_params()?;
+        let (body, is_call_form) = self.parse_handler_body()?;
+        Ok(Stmt::FuncDef {
+            ret: None,
+            name,
+            params,
+            body,
+            is_call_form,
+        })
+    }
+
     fn parse_typed_head(&mut self) -> PResult<Stmt> {
         let after_type = self.toks.get(self.pos + 1).map(|t| t.tok).unwrap_or(Tok::End);
         let after_ident = self.toks.get(self.pos + 2).map(|t| t.tok).unwrap_or(Tok::End);
@@ -1015,6 +1048,12 @@ impl Parser {
         }
         self.expect(Tok::RBrace)?;
         Ok(stmts)
+    }
+
+    /// Проверяет, является ли текущий токен `Func` или `Var` ключевым словом,
+    /// а не идентификатором.
+    fn peek_is_func_or_var(&self) -> bool {
+        matches!(self.peek(), Tok::Func | Tok::Var)
     }
 
     /// Список параметров функции: `(ident, ident, ...)` или пусто.

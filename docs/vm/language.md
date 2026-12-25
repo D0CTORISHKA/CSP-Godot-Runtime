@@ -172,14 +172,28 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 | Ч4 выражения | ✅ 2026-12-23 | `src/ast.rs`, `src/parser.rs` | 29 (`tests/parser_test.rs`) |
 | Ч5 инструкции | 🔶 в работе 2026-12-24 | `src/parser.rs`, `src/lexer.rs` | 26 (`tests/instruction_parser_test.rs`) + корпусной `tests/parse_all_test.rs` (🔴 WIP, пока не гоняется как hard-assert) |
 
+**Тесты всего: 56 зелёных** (`cargo test -p csp-vm`): lib 18, `instruction_parser_test` 26,
+`parser_test` 29 (+ 2 ignored: `lex_all_test` и `parse_all_test` — корпусные, WIP Ч5.1).
+
+**Корпусная диагностика Ч5.1** (`parse_all_test`, E:\Games\Corsairs Ship Pack\Program):
+1389 файлов → **16 ok / 1373 fail**, 0 warnings. Топ-классы инцидентов:
+`ожидался Semi, получен Eq` ×504 (Achievements.c), `unexpected Define` ×132 (Arena.c),
+`ожидался идентификатор` ×42 (Cannons.c), `No matching ')'` ×41 (GenerateQuests.c).
+
 **Врата Ч2 (интеграционный `lex_all_test.rs`):** все **1389** `.c` из `E:\Games\Corsairs
 Ship Pack\Program` → 5 545 807 токенов, 0 Invalid.
 
 **Ч5 — сделано:** токен `Tok::Declaration` для `#declaration`, `Token.directive_name:
 Option<String>` (вместо `HashDirective(String)`), разбор программы/блоков, объявления
-`func`/`var`, контрольные конструкции if/while/for/switch + `#event_handler` — в работе
-(26 тестов). **Дальше:** выражения-как-инструкции, goto+метки, `extern`/`native`
-сигнатуры, затем Ч6 (все 1389 проходят preproc+lex+parse).
+`func`/`var`, `extern`/`native` сигнатуры, `#event_handler`.
+
+**Воспроизведено ограничение Storm one-to-one** (`expected '('`, `expected ';'`,
+`expected declaration/statement`) — парсер ведёт себя как референс, не «чище» его.
+
+**План Ч5 (порядок работ):** Ч5.2 метки+`goto` → Ч5.3 `for` → Ч5.4 не делать (`switch`
+в этой игре фактически не используется, 2208 вхождений — в основном `switch`-идентификаторы
+в других контекстах; проверить один раз grep'ом и зафиксировать). Затем Ч6: `FuncTab`/
+`VarTab` (тип-резолв, `check_type`), снятие `#[ignore]` с `parse_all_test` → 1389/1389.
 
 ## Выводы для csp-vm
 

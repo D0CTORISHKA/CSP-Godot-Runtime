@@ -197,6 +197,9 @@ fn keyword(s: &str) -> Option<Tok> {
         "extern" => Tok::Extern,
         "native" => Tok::Native,
         "call" => Tok::Call,
+        // Ч5.1: type tokens in keyword()
+        "func" => Tok::Func,
+        "var" => Tok::Var,
         "for" => Tok::For,
         "if" => Tok::If,
         "then" => Tok::Then,
