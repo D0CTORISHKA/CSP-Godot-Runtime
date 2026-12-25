@@ -27,8 +27,11 @@
 //!   * `entities` — attribute/message layer (P4.2)
 
 pub mod ast;
+pub mod bytecode;
+pub mod codegen;
 pub mod lexer;
 pub mod parser;
+pub mod vm_interp;
 pub mod preproc;
 pub mod vm;
 
