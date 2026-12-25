@@ -30,6 +30,7 @@ pub mod ast;
 pub mod lexer;
 pub mod parser;
 pub mod preproc;
+pub mod vm;
 
 /// Error type for VM operations.
 #[derive(Debug)]
