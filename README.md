@@ -10,13 +10,13 @@ Engine и транслирует вызовы в ноды Godot.
 
 ## Статус (2026-12-25)
 
-### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 78 тестов, все зелёные, 1 warning)
+### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 32+ теста, все зелёные)
+- 🔶 **Ч5.5 готов** (2026-12-25): tree-walking VM (`vm.rs`: Value, Frame, Vm,
+  call/return, binop/unop, локлы, присваивание) + smoke тесты на реальных
+  .c файлах (tokenize→preproc на 19 файлах из Program/). Ч5.6 — golden tests.
 - 🔶 **Ч5.2 готов** (2026-12-25): `Stmt::Assign` (lvalue-присваивание как
   инструкция, compiler.cpp:5354-5381), `func`/`var` стали контекстными —
-  решаются парсером через typed-head дисамBIGуацию; 78 тестов (18 lib +
-  26 instruction + 29 parser + 5 проч.). Ч5.3 — VM-фрейм: locals/стек/
-  аргументы. Корпусной `tests/parse_all_test.rs` пока ignored по договору
-  (врата Ч6: 1389/1389).
+  решаются парсером через typed-head дисамBIGуацию.
 - `crates/csp-formats` — криейт ридеров форматов (чистый Rust, 0 зависимостей):
   - **`tx.rs`** — контейнер текстур `.tx`: DXT1/3/5 + raw D3D-форматы
     (A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, A4R4G4B4, P8, L8, V8U8, L6V5U5)
@@ -152,7 +152,7 @@ refs/                 # референсные репозитории (git-ignor
 ```bash
 cargo test --release -p csp-formats   # интеграционные тесты читают игру из
                                        # CSP_GAME_DIR (default E:/Games/Corsairs Ship Pack)
-cargo test -p csp-vm                  # 74 теста: lexer/preproc (18 unit) + parser_test (29) + instruction_parser_test (26) + lex_all (1)
+cargo test -p csp-vm                  # 32+ теста: lexer/preproc (18) + parser_test (29) + instruction_parser_test (26) + smoke_seadogs (2) + VM (12)
 ```
 
 Полный обход 9208 текстур в debug-сборке занимает ~12 мин; `--release` ~1.5 мин.
