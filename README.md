@@ -10,7 +10,15 @@ Engine и транслирует вызовы в ноды Godot.
 
 ## Статус (2026-12-25)
 
-### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 32+ теста, все зелёные)
+### Готово и протестировано (csp-formats: 25 тестов; csp-vm: 127 тестов, все зелёные)
+- 🔶 **Ч6.4 готов** (2026-12-25): VM exec тесты для control flow инструкций
+  (if/else, while, for, return, var declaration, nested structures).
+- 🔶 **Ч6.3 готов** (2026-12-25): lexer edge cases (38 тестов: unicode,
+  preprocessor directives, comments, numeric literals).
+- 🔶 **Ч6.2 готов** (2026-12-25): parser golden tests (22 теста: expressions,
+  statements, control flow, function definitions).
+- 🔶 **Ч6.1 готов** (2026-12-25): lexer unit tests (15 тестов: токены,
+  ключевые слова, операторы).
 - 🔶 **Ч5.5 готов** (2026-12-25): tree-walking VM (`vm.rs`: Value, Frame, Vm,
   call/return, binop/unop, локлы, присваивание) + smoke тесты на реальных
   .c файлах (tokenize→preproc на 19 файлах из Program/).
@@ -128,8 +136,9 @@ s(...)` динамика, переполнение Int-литерала atoll→
 clippy-варнинги криейта) · Ч5.1 токены func/var + typed head разбитие (✅
 2026-12-24: `src/lexer.rs` +2 токена, `src/parser.rs` expect_ident принимает
 Func/Var) · Ч5.2 `Stmt::Assign` + func/var контекстные (✅ 2026-12-25,
-`46c5127`: присваивание-инструкция по форме target, 78 тестов), Ч5.3
-VM-фрейм следующий.
+`46c5127`: присваивание-инструкция по форме target, 78 тестов) · Ч6.1–Ч6.4
+(✅ 2026-12-25: lexer edge cases, parser golden tests, VM exec tests;
+127 тестов всего).
 
 **Фаза 3 — Семантика/кодоген:** P3.1 атрибуты/типы · P3.2 разрешение
 функций · P3.3 компилятор байткода · P3.4 рантайм + дифференциальные тесты.
@@ -154,7 +163,7 @@ refs/                 # референсные репозитории (git-ignor
 ```bash
 cargo test --release -p csp-formats   # интеграционные тесты читают игру из
                                        # CSP_GAME_DIR (default E:/Games/Corsairs Ship Pack)
-cargo test -p csp-vm                  # 36+ теста: lexer/preproc (18) + parser_test (29) + instruction_parser_test (26) + smoke_seadogs (2) + VM (12) + golden (4+2ignored)
+cargo test -p csp-vm                  # 127 тестов: lexer (15) + lexer_edge (38) + parser (22) + parser_test (29) + instruction_parser_test (26) + smoke_seadogs (2) + VM (12) + ch6_vm_exec (10) + golden (4+2ignored)
 ```
 
 Полный обход 9208 текстур в debug-сборке занимает ~12 мин; `--release` ~1.5 мин.
