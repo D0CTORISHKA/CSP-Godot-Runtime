@@ -58,7 +58,7 @@ Engine и транслирует вызовы в ноды Godot.
 ### Решения проекта (2026-12-20/21)
 - **Лицензия: GPL-3.0-only** (движок-референс GPLv3; планируем портить семантику
   его скриптовой ВМ).
-- **Godot 4.5 stable** — целевая версия для gdext.
+- **Godot 4.8 stable** — целевая версия для gdext (обновлено 2026-12-25).
 - **`.vso/.pso` (D3D9-шейдеры) → транслировать в SPIR-V** (референс:
   [DXVK](https://github.com/doitsujin/DXVK)).
 - Репозиторий **публичный**.
@@ -81,7 +81,7 @@ Engine и транслирует вызовы в ноды Godot.
    «Этап 3» ниже, код — `crates/csp-vm/`**. Референс: `libs/core/*`
    (compiler.cpp 8024 строк, token.cpp, expression.cpp, data.cpp,
    internal_functions.cpp; plf_stack.h — сторонняя библиотека-стек, не ВМ).
-4. GDExtension на Rust (gdext) для Godot 4.5 + Vulkan.
+4. GDExtension на Rust (gdext) для Godot 4.8 + Vulkan.
 5. Рендер: `.gm`→MeshInstance, `.tx`→ImageTexture, `.vso/.pso`→SPIR-V.
 
 ## Этап 3: ВМ скриптов — план декомпозиции (составлен 2026-12-22)
