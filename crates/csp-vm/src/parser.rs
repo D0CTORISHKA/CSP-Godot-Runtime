@@ -628,7 +628,8 @@ impl Parser {
             Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
             | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid | Tok::Func | Tok::Var
             | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
-            | Tok::StrLit | Tok::LParen | Tok::Call => {
+            | Tok::StrLit | Tok::LParen | Tok::Call
+            | Tok::Plus | Tok::Minus | Tok::Not => {
                 // Ч5.1: Func/Var в начале инструкции — функция или переменная без явного типа.
                 if self.peek() == Tok::Func {
                     return self.parse_func_form();
