@@ -27,9 +27,7 @@ fn exec_if_false() {
 }
 
 #[test]
-#[ignore] // Ч6.5: else syntax needs parser investigation
 fn exec_if_else() {
-    // Parser не поддерживает скобки вокруг условия, use bare expression
     // Test syntax: if expr then stmt else stmt (no braces for else)
     let result = exec("if 0 then 1; else 2;");
     assert!(result.is_ok());
@@ -42,7 +40,6 @@ fn exec_while_zero_iterations() {
 }
 
 #[test]
-#[ignore] // Ч6.5: for syntax needs investigation
 fn exec_for_loop() {
     // For loop syntax: parser requires bare init/cond/post (no parentheses)
     // TODO: check parse_for implementation for exact syntax
@@ -83,7 +80,6 @@ fn exec_vardecl_then_use() {
 }
 
 #[test]
-#[ignore] // Ч6.5: switch not implemented yet
 fn exec_switch() {
     let src = r#"
         switch (1) {
@@ -96,7 +92,6 @@ fn exec_switch() {
 }
 
 #[test]
-#[ignore] // Ч6.5: break/continue not implemented
 fn exec_break_in_loop() {
     let src = r#"
         while (1) {

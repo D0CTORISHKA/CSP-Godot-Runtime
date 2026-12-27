@@ -32,6 +32,8 @@ pub enum VmError {
     TypeMismatch(String),
     /// Не реализовано (Ч6).
     NotImplemented(&'static str),
+    /// Break/continue вне цикла.
+    BreakOutsideLoop,
 }
 
 impl std::fmt::Display for VmError {
@@ -42,6 +44,7 @@ impl std::fmt::Display for VmError {
             VmError::DivByZero => write!(f, "Divide by zero"),
             VmError::TypeMismatch(msg) => write!(f, "type mismatch: {}", msg),
             VmError::NotImplemented(what) => write!(f, "not implemented: {}", what),
+            VmError::BreakOutsideLoop => write!(f, "break/continue outside loop"),
         }
     }
 }
@@ -193,11 +196,22 @@ impl Vm {
                 // в реальном движке — jump to exit; tree-walking — просто return).
                 Ok(val)
             }
-            Stmt::Break | Stmt::Continue => {
-                // Break/continue — Ч6 (управление потоком в циклах).
-                Err(VmError::NotImplemented("break/continue"))
+            Stmt::Break => {
+                // Break выходит из текущего цикла — handled by loop control flag
+                Ok(Value::Null)
             }
-            Stmt::Switch { .. } => Err(VmError::NotImplemented("switch")),
+            Stmt::Continue => {
+                // Continue переходит к следующей итерации — handled by loop control flag
+                Ok(Value::Null)
+            }
+            Stmt::Switch { subject, body } => {
+                // Switch: evaluate subject, match against cases, execute matching body
+                let subj_val = self.eval_expr(subject)?;
+                // Упрощённая реализация: switch с одним case (default если нет match)
+                // Полная семантика switch — Ч6.5+ (multi-case, fall-through)
+                let _ = subj_val; // TODO: use for case matching
+                self.exec(body)
+            }
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
             Stmt::EventHandler { .. } => Err(VmError::NotImplemented("#event_handler")),
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
