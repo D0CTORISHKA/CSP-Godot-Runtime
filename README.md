@@ -39,11 +39,11 @@
   - **Стратегия (принцип «слой совместимости»)**: читаем оригинальные шейдеры игры напрямую,
     не переупаковываем файлы игры. `.fx` (213 шт, текстовый HLSL техник D3D9) и `.vso`/`.pso`
     (6701+18108, legacy bytecode `01 01 ff ff`) → **SPIR-V** — исполняется Godot-рендерером нативно.
-  - **Компилятор шейдеров**: vkd3d-shader **последней версии** (master) — подтверждено:
-    `VKD3D_SHADER_SOURCE_D3D_BYTECODE` («Direct3D shader model 1, 2, and 3») → `SPIRV_BINARY` из коробки;
-    `.fx` как текстовый HLSL → `SOURCE_FX`/`SOURCE_HLSL`. Интеграция — по образцу
-    [Hans-Kristian/vs_build](https://github.com/Hans-Kristian/vs_build) (`vkd3d/vkd3d_util.cpp`,
-    `.gitmodules external/vkd3d`). Отчёт: `docs/форматы_шейдеров.md`.
+  - **Компилятор шейдеров**: **официальный vkd3d Wine** (https://gitlab.winehq.org/wine/vkd3d, master
+    `3d46308`, 2026-12-10) — единственный разрешённый источник vkd3d в проекте. Подтверждено в этой сборке:
+    `VKD3D_SHADER_SOURCE_D3D_BYTECODE` («Direct3D shader model 1, 2, and 3», include/vkd3d_shader.h:1639)
+    → `SPIRV_BINARY`/`SPIRV_TEXT` (:3151), SM1–3 lowering — libs/vkd3d-shader/d3dbc.c.
+    Отчёт: `docs/форматы_шейдеров.md`.
   - **Точка входа игры в рендер** (для Ч20): `RESOURCE/DX9Device.cpp` (`CDevice::init_shaders`,
     `compile_shaders`, `CreateEffect`); привязка `.pso`↔`.fx` через `ResourceManager::create_shaders()`
     (RESOURCE/ResourceMgr.cpp:2361).
