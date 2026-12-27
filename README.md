@@ -1,6 +1,18 @@
 # CSP-Godot-Runtime
 
-Слой совместимости модов **Corsairs Ship Pack** (Storm Engine) для **Godot 4** — чистый Rust, интеграция через GDExtension.
+Слой совместимости модов **Corsairs Ship Pack** (Storm Engine) для **Godot 4.8** — чистый Rust, интеграция через GDExtension.
+
+## Ключевые решения
+
+1. **Чтение оригинальных ассетов напрямую — без переупаковки.** Файлы игры (`E:\Games\Corsairs Ship Pack`) читаются как есть: ридеры форматов (TX/DXT, GM/RDF, AN/ANI, ATG, INI) работают поверх оригинальных данных, ничего не переписывается и не конвертируется в промежуточные форматы. Проект — чисто слой совместимости поверх дистрибутива игры.
+
+2. **Логика игры = нода Godot.** Игровая логика Storm Engine — 1389 `.c` скриптов (35.4 МБ, C-подобный язык) в `Program/` — исполняется нашей VM (`csp-vm`: lexer → parser → AST → bytecode → tree-walking интерпретатор) и связывается с Godot через GDExtension: вызовы нод, сцены и узлы Godot используются как рантайм для логики модов.
+
+3. **Трансляция шейдеров D3D9 → SPIR-V.** Вулкан-рендер Godot работает со SPIR-V, поэтому шейдеры игры (.vso/.pso, HLSL-подобный D3D9) транслируются в SPIR-V. Референс трансляции — [DXVK](https://github.com/doitsujin/DXVK) (D3D9 → Vulkan/SPIR-V).
+
+4. **Godot 4.8 (stable).** Интеграция через GDExtension (Rust + gdext), рендер через Vulkan.
+
+5. **Лицензия GPLv3** — наследуется от Storm Engine (GPLv3).
 
 ## Архитектура
 
