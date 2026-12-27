@@ -1,0 +1,10 @@
+[package]
+name = "csp-jit-x86"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "JIT codegen for CSP scripts (LLVM approach abandoned, use csp-vm interpreter)"
+
+[dependencies]
+# LLVM JIT approach abandoned (2026-12-25) — see src/lib.rs
+# No dependencies needed for placeholder crate

@@ -7,5 +7,9 @@ name = "csp-formats"
 version = "0.1.0"
 
 [[package]]
+name = "csp-jit-x86"
+version = "0.1.0"
+
+[[package]]
 name = "csp-vm"
 version = "0.1.0"
