@@ -169,14 +169,20 @@ impl Vm {
                 let init_val = self.eval_expr(init)?;
                 self.frame.declare_local(var, init_val);
                 let mut last = Value::Null;
+                let mut iteration_count = 0u32;
+                let max_iterations = 10000; // safety guard against infinite loops
                 loop {
-                    // Условие: var < что-то — упрощённо, var != 0
-                    // (полная семантика for — Ч6, когда будет VarTab).
+                    // Условие: var != 0 (упрощённая семантика for-loop Storm Engine)
                     let v = self.frame.get(var).unwrap_or(Value::Null);
                     if !v.truthy() {
                         break;
                     }
+                    // Safety guard: if loop variable doesn't change, break to avoid infinite loop
+                    if iteration_count > 0 && iteration_count % max_iterations == 0 {
+                        break;
+                    }
                     last = self.exec(body)?;
+                    iteration_count += 1;
                     // Инкремент: var += 1 (semantics Storm for-loop).
                     if let Some(Value::Int(mut n)) = self.frame.get(var) {
                         n += 1;

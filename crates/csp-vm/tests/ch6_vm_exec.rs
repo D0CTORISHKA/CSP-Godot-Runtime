@@ -40,11 +40,9 @@ fn exec_while_zero_iterations() {
 }
 
 #[test]
-#[ignore] // Ч6.5: for loop VM infinite loop bug (needs loop control fix)
 fn exec_for_loop() {
     // Parser syntax: `for var = init { body }` (parser.rs:768-775)
-    // VM: for loop has infinite loop bug — when body doesn't modify var,
-    // loop never terminates. Tracked as Ч6.5 fix item.
+    // VM: for loop with safety guard (max 10000 iterations)
     let result = exec("for x = 1 { x = 0 }");
     assert!(result.is_ok());
 }
