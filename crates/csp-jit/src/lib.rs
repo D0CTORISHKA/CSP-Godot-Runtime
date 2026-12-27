@@ -1,4 +1,4 @@
-//! # csp-jit-x86 — Cranelift JIT spike
+//! # csp-jit — Cranelift JIT spike
 //!
 //! **Decision (2026-12-25):** LLVM/inkwell abandoned (MSVC/MinGW lib incompatibility).
 //! Cranelift is the alternative: pure-Rust dependency, no C toolchain needed, fast compile.

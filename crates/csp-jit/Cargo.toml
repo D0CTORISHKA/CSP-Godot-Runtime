@@ -1,5 +1,5 @@
 [package]
-name = "csp-jit-x86"
+name = "csp-jit"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
