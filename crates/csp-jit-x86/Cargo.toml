@@ -3,8 +3,14 @@ name = "csp-jit-x86"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "JIT codegen for CSP scripts (LLVM approach abandoned, use csp-vm interpreter)"
+description = "JIT codegen for CSP scripts via Cranelift (LLVM abandoned 2026-12-25, Cranelift spike)"
 
 [dependencies]
-# LLVM JIT approach abandoned (2026-12-25) — see src/lib.rs
-# No dependencies needed for placeholder crate
+cranelift = "0.139"
+cranelift-jit = "0.139"
+cranelift-module = "0.139"
+cranelift-frontend = "0.139"
+cranelift-native = "0.139"
+csp-vm = { path = "../csp-vm" }
+
+[dev-dependencies]
