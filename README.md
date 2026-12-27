@@ -35,6 +35,19 @@
   - Скрипты: VM исполняет логику модов
   - Интеграционные тесты на реальной игре
 
+- **Ч18 — шейдеры (Ч5 Ч6 закрыты в сессии 2026-12-25)**: 🔄 аудит завершён, реализация — Ч20
+  - **Стратегия (принцип «слой совместимости»)**: читаем оригинальные шейдеры игры напрямую,
+    не переупаковываем файлы игры. `.fx` (213 шт, текстовый HLSL техник D3D9) и `.vso`/`.pso`
+    (6701+18108, legacy bytecode `01 01 ff ff`) → **SPIR-V** — исполняется Godot-рендерером нативно.
+  - **Компилятор шейдеров**: vkd3d-shader **последней версии** (master) — подтверждено:
+    `VKD3D_SHADER_SOURCE_D3D_BYTECODE` («Direct3D shader model 1, 2, and 3») → `SPIRV_BINARY` из коробки;
+    `.fx` как текстовый HLSL → `SOURCE_FX`/`SOURCE_HLSL`. Интеграция — по образцу
+    [Hans-Kristian/vs_build](https://github.com/Hans-Kristian/vs_build) (`vkd3d/vkd3d_util.cpp`,
+    `.gitmodules external/vkd3d`). Отчёт: `docs/форматы_шейдеров.md`.
+  - **Точка входа игры в рендер** (для Ч20): `RESOURCE/DX9Device.cpp` (`CDevice::init_shaders`,
+    `compile_shaders`, `CreateEffect`); привязка `.pso`↔`.fx` через `ResourceManager::create_shaders()`
+    (RESOURCE/ResourceMgr.cpp:2361).
+
 ## Команда
 
 - `cargo test -p csp-vm` — 113 тестов VM (parser, lexer, VM, bytecode)
