@@ -138,8 +138,8 @@ pub enum ControlFlow {
 pub struct Vm {
     frame: Frame,
     control: ControlFlow,
-    /// FuncTab: имя функции → тело (stmt list).
-    func_table: std::collections::HashMap<String, Vec<Stmt>>,
+    /// FuncTab: имя функции → (параметры, тело).
+    func_table: std::collections::HashMap<String, (Vec<(Option<String>, String)>, Vec<Stmt>)>,
 }
 
 impl Vm {
@@ -268,9 +268,9 @@ impl Vm {
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
             Stmt::EventHandler { .. } => Ok(Value::Null), // event_handler — no-op (заглушка)
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
-            Stmt::FuncDef { name, body, .. } => {
+            Stmt::FuncDef { name, params, body, .. } => {
                 // Сохранить функцию в func_table.
-                self.func_table.insert(name.clone(), body.clone());
+                self.func_table.insert(name.clone(), (params.clone(), body.clone()));
                 Ok(Value::Null)
             }
             Stmt::VarDecl { name, value, .. } => {
@@ -575,22 +575,27 @@ impl Vm {
     }
 
     /// Зарегистрировать функцию в func_table.
-    pub fn register_func(&mut self, name: String, body: Vec<Stmt>) {
-        self.func_table.insert(name, body);
+    pub fn register_func(&mut self, name: String, params: Vec<(Option<String>, String)>, body: Vec<Stmt>) {
+        self.func_table.insert(name, (params, body));
     }
 
     fn call_function(&mut self, name: &str, args: &[Expr]) -> Result<Value, VmError> {
-        // Найти функцию в func_table и скопировать тело.
-        let body = self.func_table.get(name)
+        // Найти функцию в func_table и скопировать.
+        let (params, body) = self.func_table.get(name)
             .cloned()
             .ok_or_else(|| VmError::UnknownVariable(name.into()))?;
 
-        // TODO: привязать аргументы к параметрам функции.
-        // Пока — заглушка: не привязываем параметры, просто выполняем тело.
-        let _ = args;
+        // Привязать аргументы к параметрам.
+        let mut new_frame = Frame::new();
+        for (i, (_, param_name)) in params.iter().enumerate() {
+            if i < args.len() {
+                let val = self.eval_expr(&args[i])?;
+                new_frame.declare_local(param_name, val);
+            }
+        }
 
         // Выполнить тело функции.
-        let saved_frame = std::mem::replace(&mut self.frame, Frame::new());
+        let saved_frame = std::mem::replace(&mut self.frame, new_frame);
         let result = self.exec(&body);
         self.frame = saved_frame;
 
