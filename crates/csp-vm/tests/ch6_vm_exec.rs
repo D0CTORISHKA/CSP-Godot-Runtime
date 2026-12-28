@@ -32,7 +32,7 @@ fn exec_if_false() {
 /// Ошибка: "Error parsing instruction (unexpected Else)".
 /// Баг в ПАРСЕРЕ, не в VM — VM-арм Stmt::If работает (см. exec_if_true).
 #[test]
-#[ignore = "parser bug: if/then/else keyword syntax not supported (parser.rs)"]
+#[ignore = "single-statement if/then/else form not supported (parser limitation, block form works)"]
 fn exec_if_else() {
     let result = exec("if 0 then 1; else 2;");
     assert!(result.is_ok());

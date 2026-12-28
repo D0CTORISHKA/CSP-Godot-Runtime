@@ -727,11 +727,24 @@ impl Parser {
             self.bump();
         }
         let (then_branch, has_else) = self.parse_if_body()?;
+        // Если has_else — разобрать else-ветку.
+        let else_branch = if has_else && self.peek() == Tok::Else {
+            self.bump(); // 'else'
+            // else может быть блоком {...} или одной инструкцией.
+            if self.peek() == Tok::LBrace {
+                self.parse_brace_block()?
+            } else {
+                self.parse_single_statement()?
+            }
+        } else {
+            Vec::new()
+        };
+        let has_else_actual = !else_branch.is_empty();
         Ok(Stmt::If {
             cond,
             then_branch,
-            else_branch: Vec::new(),
-            has_else,
+            else_branch,
+            has_else: has_else_actual,
         })
     }
 

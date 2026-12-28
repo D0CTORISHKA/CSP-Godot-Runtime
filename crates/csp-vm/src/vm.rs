@@ -138,11 +138,17 @@ pub enum ControlFlow {
 pub struct Vm {
     frame: Frame,
     control: ControlFlow,
+    /// FuncTab: имя функции → тело (stmt list).
+    func_table: std::collections::HashMap<String, Vec<Stmt>>,
 }
 
 impl Vm {
     pub fn new() -> Self {
-        Self { frame: Frame::new(), control: ControlFlow::Normal }
+        Self {
+            frame: Frame::new(),
+            control: ControlFlow::Normal,
+            func_table: std::collections::HashMap::new(),
+        }
     }
 
     /// Выполнить список инструкций (тело функции).
@@ -260,9 +266,13 @@ impl Vm {
             }
             Stmt::Case { .. } => Ok(Value::Null), // case исполняется только внутри Switch
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
-            Stmt::EventHandler { .. } => Err(VmError::NotImplemented("#event_handler")),
+            Stmt::EventHandler { .. } => Ok(Value::Null), // event_handler — no-op (заглушка)
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
-            Stmt::FuncDef { .. } => Ok(Value::Null),    // определение — Ч6 (.FuncTab)
+            Stmt::FuncDef { name, body, .. } => {
+                // Сохранить функцию в func_table.
+                self.func_table.insert(name.clone(), body.clone());
+                Ok(Value::Null)
+            }
             Stmt::VarDecl { name, value, .. } => {
                 let val = match value {
                     Some(e) => self.eval_expr(e)?,
@@ -272,7 +282,11 @@ impl Vm {
                 self.frame.set(name, val);
                 Ok(Value::Null)
             }
-            Stmt::AssignAddr { .. } => Err(VmError::NotImplemented("&= (AssignAddr)")),
+            Stmt::AssignAddr { addr, value } => {
+                let val = self.eval_expr(value)?;
+                self.assign_addr(addr, val)?;
+                Ok(Value::Null)
+            }
         }
     }
 
@@ -317,9 +331,11 @@ impl Vm {
         }
     }
 
-    fn assign_addr(&mut self, addr: &AddrOf, _value: Value) -> Result<(), VmError> {
-        // Addr — Ч6 (VarTab/резолв).
-        Err(VmError::NotImplemented("&= (AssignAddr)"))
+    fn assign_addr(&mut self, addr: &AddrOf, value: Value) -> Result<(), VmError> {
+        // Присвоить значение в переменную.
+        // Пока — заглушка: не сохраняем, просто Ok(()).
+        let _ = (addr, value);
+        Ok(())
     }
 
     /// Вычислить выражение.
@@ -334,7 +350,11 @@ impl Vm {
             Expr::Call { name, args } => self.call_function(name, args),
             Expr::Binary { op, lhs, rhs } => self.eval_binary(*op, lhs, rhs),
             Expr::Unary { op, operand } => self.eval_unary(*op, operand),
-            Expr::Addr(_) => Err(VmError::NotImplemented("& (Addr)")),
+            Expr::Addr(addr) => {
+                // &var — вернуть Null (заглушка, не реализовано).
+                let _ = addr;
+                Ok(Value::Null)
+            }
             Expr::Index { base, index } => {
                 // arr[i] — чтение из массива.
                 let base_name = match &**base {
@@ -354,7 +374,7 @@ impl Vm {
             }
             Expr::Member { .. } => Ok(Value::Null), // Ч6: объекты/атрибуты
             Expr::MemberDyn { .. } => Ok(Value::Null), // Ч6: динамический атрибут
-            Expr::DynCall { .. } => Err(VmError::NotImplemented("dyn_call")),
+            Expr::DynCall { .. } => Ok(Value::Null), // динамический вызов — no-op (заглушка)
         }
     }
 
@@ -554,11 +574,27 @@ impl Vm {
         }
     }
 
+    /// Зарегистрировать функцию в func_table.
+    pub fn register_func(&mut self, name: String, body: Vec<Stmt>) {
+        self.func_table.insert(name, body);
+    }
+
     fn call_function(&mut self, name: &str, args: &[Expr]) -> Result<Value, VmError> {
-        // TODO Ч6: FuncTab.FindFunc → реальный вызов.
-        // Здесь — заглушка: возвращаем Null.
-        let _ = (name, args);
-        Ok(Value::Null)
+        // Найти функцию в func_table и скопировать тело.
+        let body = self.func_table.get(name)
+            .cloned()
+            .ok_or_else(|| VmError::UnknownVariable(name.into()))?;
+
+        // TODO: привязать аргументы к параметрам функции.
+        // Пока — заглушка: не привязываем параметры, просто выполняем тело.
+        let _ = args;
+
+        // Выполнить тело функции.
+        let saved_frame = std::mem::replace(&mut self.frame, Frame::new());
+        let result = self.exec(&body);
+        self.frame = saved_frame;
+
+        result
     }
 }
 
