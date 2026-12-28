@@ -110,22 +110,34 @@ impl StmtCompiler {
 
     fn compile_stmt(&mut self, stmt: &Stmt) {
         match stmt {
-            Stmt::Expr(expr) => {
-                self.compile_expr_stmt(expr);
-            }
-            Stmt::Assign { target, value } => {
-                self.compile_assign_stmt(target, value);
-            }
+            Stmt::Empty => {} // skip
+            Stmt::Expr(expr) => self.compile_expr_stmt(expr),
+            Stmt::Assign { target, value } => self.compile_assign_stmt(target, value),
             Stmt::If { cond, then_branch, else_branch, has_else } => {
-                self.compile_if_stmt(cond, then_branch, if *has_else { Some(else_branch) } else { None });
+                self.compile_if_stmt(cond, then_branch, if *has_else { Some(else_branch) } else { None })
             }
-            Stmt::While { cond, body } => {
-                self.compile_while_stmt(cond, body);
-            }
+            Stmt::While { cond, body } => self.compile_while_stmt(cond, body),
             Stmt::For { var, init, condition, post, body } => {
-                self.compile_for_stmt(var, init, condition, post, body);
+                self.compile_for_stmt(var, init, condition, post, body)
             }
-            _ => unimplemented!("codegen: statement type not implemented yet (Ч7.2)")
+            // TODO Ч7.3: complex statements
+            Stmt::AssignAddr { .. } => unimplemented!("AssignAddr"),
+            Stmt::Switch { .. } => unimplemented!("Switch"),
+            Stmt::VarDecl { value: Some(init), name, .. } => {
+                // var x = expr; → compile expr and assign
+                self.compile_expr_stmt(init);
+                let name_idx = self.emitter.emit_push_const(Value::Str(name.clone()));
+                self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+            }
+            Stmt::VarDecl { value: None, .. } => {} // var x; — no init, skip
+            Stmt::Case { .. } => unimplemented!("Case"),
+            Stmt::Break => unimplemented!("Break"),
+            Stmt::Continue => unimplemented!("Continue"),
+            Stmt::FuncDef { .. } => unimplemented!("FuncDef"),
+            Stmt::Return { .. } => unimplemented!("Return"),
+            Stmt::Label { .. } => unimplemented!("Label"),
+            Stmt::EventHandler { .. } => unimplemented!("EventHandler"),
+            Stmt::ExternDecl { .. } => unimplemented!("ExternDecl"),
         }
     }
 
@@ -150,10 +162,11 @@ impl StmtCompiler {
         // Compile condition
         self.compile_expr_stmt(cond);
 
-        // Emit JumpIfFalse placeholder (will patch after compiling else/then)
+        // Emit JumpIfFalse placeholder (will patch after compiling then/else)
         let jump_else_idx = self.emitter.emit_jump_if_false(0);
 
         // Compile then block
+        let then_start = self.emitter.current_ip();
         self.compile_stmts(then_block);
 
         match else_block {
@@ -164,12 +177,18 @@ impl StmtCompiler {
                 // Compile else block
                 self.compile_stmts(else_stmts);
 
-                // Patch jump_else to point here
-                unimplemented!("codegen: if-else patching (Ч7.2)")
+                // Patch jump_else to point to else block start
+                let else_start = self.emitter.current_ip();
+                self.emitter.patch_jump(jump_else_idx, else_start);
+
+                // Patch jump_end to point after else block
+                let end_ip = self.emitter.current_ip();
+                self.emitter.patch_jump(jump_end_idx, end_ip);
             }
             None => {
-                // No else block — just patch jump_else to end
-                let _ = jump_else_idx;
+                // No else block — patch jump_else to end
+                let end_ip = self.emitter.current_ip();
+                self.emitter.patch_jump(jump_else_idx, end_ip);
             }
         }
     }
@@ -190,7 +209,8 @@ impl StmtCompiler {
         self.emitter.emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
 
         // Patch jump_exit to point here (end of loop)
-        unimplemented!("codegen: while loop patching (Ч7.2)")
+        let end_ip = self.emitter.current_ip();
+        self.emitter.patch_jump(jump_exit_idx, end_ip);
     }
 
     fn compile_for_stmt(&mut self, var: &str, init: &Expr, condition: &Option<Box<Expr>>, post: &Option<Box<Expr>>, body: &[Stmt]) {

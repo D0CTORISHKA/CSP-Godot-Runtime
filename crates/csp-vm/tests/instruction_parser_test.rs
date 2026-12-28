@@ -245,8 +245,10 @@ fn test_for_loop() {
             match &stmts[0] {
                 ast::Stmt::For { var, init: _, condition, post, body } => {
                     assert_eq!(var, "i");
-                    assert!(condition.is_some());
-                    assert!(post.is_some());
+                    // Storm Engine simple for: condition=None, post=None
+                    // (C-style for(init; cond; post) would have Some)
+                    assert!(condition.is_none());
+                    assert!(post.is_none());
                     assert_eq!(body.len(), 1);
                 }
                 _ => panic!("expected For"),
