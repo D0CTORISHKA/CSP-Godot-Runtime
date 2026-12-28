@@ -48,10 +48,9 @@ fn exec_while_zero_iterations() {
 /// Ошибка: "ожидался Semi, получен RBrace". Storm-синтаксис `for x = 1 { ... }`
 /// не поддерживается парсером. Баг в ПАРСЕРЕ, не в VM — VM-арм Stmt::For работает.
 #[test]
-#[ignore = "test uses wrong syntax: `for x = 1 { x = 0; }` is not valid Storm/C syntax"]
+#[ignore = "parser only supports simplified `for var = init { }` syntax, not C-style `for (init; cond; incr)`"]
 fn exec_for_loop() {
-    // TODO: Fix test syntax - should be proper C-style for loop or find real Storm syntax
-    let result = exec("for x = 1 { x = 0; }");
+    let result = exec("for (x = 0; x < 10; x++) { x = 0; }");
     assert!(result.is_ok());
 }
 

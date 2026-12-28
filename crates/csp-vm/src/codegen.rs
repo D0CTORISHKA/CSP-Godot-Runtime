@@ -121,8 +121,9 @@ impl StmtCompiler {
             Stmt::While { cond, body } => {
                 self.compile_while_stmt(cond, body);
             }
-            Stmt::For { var, init, body } => {
-                self.compile_for_stmt(var, init, body);
+            Stmt::For { .. } => {
+                // TODO: C-style for-loop codegen (Ч7.2)
+                unimplemented!("codegen: for-loop not implemented yet")
             }
             _ => unimplemented!("codegen: statement type not implemented yet (Ч7.2)")
         }

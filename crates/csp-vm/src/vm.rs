@@ -200,19 +200,31 @@ impl Vm {
                 }
                 Ok(last)
             }
-            Stmt::For { var, init, body } => {
+            Stmt::For { var, init, condition, post, body } => {
                 let init_val = self.eval_expr(init)?;
-                self.frame.declare_local(var, init_val);
+                if !var.is_empty() {
+                    self.frame.declare_local(var, init_val);
+                }
                 let mut last = Value::Null;
                 let mut iteration_count = 0u32;
                 let max_iterations = 10000; // safety guard against infinite loops
                 loop {
-                    // Условие: var != 0 (упрощённая семантика for-loop Storm Engine)
-                    let v = self.frame.get(var).unwrap_or(Value::Null);
-                    if !v.truthy() {
+                    // Проверка условия:
+                    // - C-style: condition is Some(expr), проверяем её
+                    // - Simplified: condition is None, проверяем var != 0
+                    let should_continue = if let Some(cond) = &condition {
+                        let cond_val = self.eval_expr(cond)?;
+                        cond_val.truthy()
+                    } else if !var.is_empty() {
+                        let v = self.frame.get(var).unwrap_or(Value::Null);
+                        v.truthy()
+                    } else {
+                        false
+                    };
+                    if !should_continue {
                         break;
                     }
-                    // Safety guard: if loop variable doesn't change, break to avoid infinite loop
+                    // Safety guard: if loop runs too long, break
                     if iteration_count > 0 && iteration_count % max_iterations == 0 {
                         break;
                     }
@@ -224,12 +236,18 @@ impl Vm {
                         ControlFlow::Normal => {}
                     }
                     iteration_count += 1;
-                    // Инкремент: var += 1 (semantics Storm for-loop).
-                    if let Some(Value::Int(mut n)) = self.frame.get(var) {
-                        n += 1;
-                        self.frame.set(var, Value::Int(n));
-                    } else {
-                        break;
+                    // Инкремент для упрощённой формы: var += 1
+                    if condition.is_none() && !var.is_empty() {
+                        if let Some(Value::Int(mut n)) = self.frame.get(var) {
+                            n += 1;
+                            self.frame.set(var, Value::Int(n));
+                        } else {
+                            break;
+                        }
+                    }
+                    // C-style post-expression
+                    if let Some(post_expr) = &post {
+                        self.eval_expr(post_expr)?;
                     }
                 }
                 Ok(last)

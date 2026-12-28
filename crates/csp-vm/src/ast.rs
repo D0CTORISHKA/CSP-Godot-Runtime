@@ -270,11 +270,13 @@ pub enum Stmt {
         cond: Expr,
         body: Vec<Stmt>,
     },
-    /// `for ident = expr { ... }` (compiler.cpp:5788). Тело — блок;
-    /// переменная объявления (VarTab) — Ч6.
+    /// `for ident = expr { ... }` (compiler.cpp:5788) или
+    /// C-style `for (init; cond; incr) { ... }`
     For {
         var: String,
         init: Box<Expr>,
+        condition: Option<Box<Expr>>,
+        post: Option<Box<Expr>>,
         body: Vec<Stmt>,
     },
     /// `switch expr : label` / `switch expr { case N: label }`

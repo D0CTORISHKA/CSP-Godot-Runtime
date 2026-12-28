@@ -799,11 +799,38 @@ impl Parser {
     /// → Token.Get() == Eq → CompileExpression_L7 → блок.
     fn parse_for(&mut self) -> PResult<Stmt> {
         self.bump(); // 'for'
+
+        // C-style: for (init; cond; incr) { ... }
+        if self.peek() == Tok::LBrace {
+            self.bump(); // '('
+            let init = self.parse_expression()?;
+            self.expect(Tok::Semi)?;
+            let condition = self.parse_expression()?;
+            self.expect(Tok::Semi)?;
+            let post = self.parse_expression()?;
+            self.expect(Tok::RBrace)?;
+            let body = self.parse_brace_block()?;
+            return Ok(Stmt::For {
+                var: String::new(), // C-style doesn't need var name
+                init: Box::new(init),
+                condition: Some(Box::new(condition)),
+                post: Some(Box::new(post)),
+                body,
+            });
+        }
+
+        // Simplified Storm-style: for var = init { ... }
         let var = self.expect_ident()?;
         self.expect(Tok::Eq)?; // '='
         let init = self.parse_expression()?;
         let body = self.parse_brace_block()?;
-        Ok(Stmt::For { var, init: Box::new(init), body })
+        Ok(Stmt::For {
+            var,
+            init: Box::new(init),
+            condition: None,
+            post: None,
+            body,
+        })
     }
 
     /// `switch expr : label` / `switch expr { case N: label }`.
