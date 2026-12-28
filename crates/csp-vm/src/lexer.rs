@@ -115,6 +115,8 @@ pub enum Tok {
     AndAnd,
     OrOr,
     Amp,
+    Pipe,
+    Tilde,
     Not,
 
     // литералы
@@ -225,6 +227,7 @@ fn keyword(s: &str) -> Option<Tok> {
         "&&" => Tok::AndAnd,
         "||" => Tok::OrOr,
         "&" => Tok::Amp,
+        "|" => Tok::Pipe,
         "!" => Tok::Not,
         "==" => Tok::EqEq,
         "!=" => Tok::Ne,
@@ -296,19 +299,20 @@ fn scan_argument(src: &[u8], off: usize) -> usize {
             }
             // b_only_digit && size>0 → продолжаем скан (1.5)
         }
-        if matches!(sym, b'>' | b'<' | b'=' | b'!' | b'&') {
-            // двухсимвольные: >= <= == != &&
-            if size == 0 && src.get(i + 1) == Some(&(sym + 1)) {
-                // '=' +1 == '>'; '<'+1 == '='; '!'+'='... проверим явно ниже
-            }
+        if matches!(sym, b'>' | b'<' | b'=' | b'!' | b'&' | b'|') {
+            // двухсимвольные: >= <= == != && ||
             if size == 0 {
                 let two = matches!(
                     (sym, src.get(i + 1).copied()),
-                    (b'>', Some(b'=')) | (b'<', Some(b'=')) | (b'=', Some(b'=')) | (b'!', Some(b'=')) | (b'&', Some(b'&'))
+                    (b'>', Some(b'=')) | (b'<', Some(b'=')) | (b'=', Some(b'=')) | (b'!', Some(b'=')) | (b'&', Some(b'&')) | (b'|', Some(b'|'))
                 );
                 return if two { 2 } else { 1 };
             }
             return size;
+        }
+        if sym == b'~' {
+            // побитовое отрицание (унарный)
+            return 1;
         }
         if matches!(sym, b'+' | b'-') {
             if size == 0 {

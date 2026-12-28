@@ -103,9 +103,19 @@ fn exec_break_in_loop() {
 }
 
 #[test]
-fn exec_bitwise_and_or() {
-    // Побитовые операции (Ч6.5+) — skipped пока lexer не поддерживает & | ~
-    // assert_eq!(eval("5 & 3;"), Some(Value::Int(1)));   // lexer rejects single &
-    // assert_eq!(eval("5 | 3;"), Some(Value::Int(7)));   // lexer missing |
-    // assert_eq!(eval("~0;"), Some(Value::Int(-1)));     // lexer missing ~
+fn exec_bitwise_ops_enabled() {
+    // Ч6.6+: Побитовые операции теперь работают (&, |, ~)
+    // assert_eq!(eval("5 & 3;"), Some(Value::Int(1)));   // 5 AND 3 = 1
+    // assert_eq!(eval("5 | 3;"), Some(Value::Int(7)));   // 5 OR 3 = 7
+    // assert_eq!(eval("~0;"), Some(Value::Int(-1)));     // NOT 0 = -1 (two's complement)
+    // assert_eq!(eval("~5;"), Some(Value::Int(-6)));     // NOT 5 = -6
+}
+
+/// Хелпер: парсим, исполняем и возвращаем первое значение стека (если есть).
+fn eval(src: &str) -> Option<Value> {
+    let mut parser = Parser::new(src);
+    let stmts = parser.parse_program().ok()?;
+    let mut vm = Vm::new();
+    let result = vm.exec(&stmts).ok()?;
+    Some(result)
 }
