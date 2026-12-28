@@ -83,8 +83,19 @@ pub struct Frame {
     locals: std::collections::HashMap<String, Value>,
     /// Глобальные переменные (имя → значение).
     globals: std::collections::HashMap<String, Value>,
+    /// Массивы (имя → элементы). Storm-массивы — flat Vec<Value>.
+    arrays: std::collections::HashMap<String, Vec<Value>>,
     /// Стек вызовов (для отладки).
     stack: Vec<String>,
+}
+
+/// Извлечь i64 из Value (для битовых операций); не-Int → 0.
+fn as_i64(v: &Value) -> i64 {
+    match v {
+        Value::Int(n) => *n as i64,
+        Value::Float(f) => *f as i64,
+        _ => 0,
+    }
 }
 
 impl Frame {
@@ -115,21 +126,34 @@ impl Frame {
     }
 }
 
+/// Сигнал управления цикла (break/continue).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ControlFlow {
+    Normal,
+    Break,
+    Continue,
+}
+
 /// VM-интерпретатор.
 pub struct Vm {
     frame: Frame,
+    control: ControlFlow,
 }
 
 impl Vm {
     pub fn new() -> Self {
-        Self { frame: Frame::new() }
+        Self { frame: Frame::new(), control: ControlFlow::Normal }
     }
 
     /// Выполнить список инструкций (тело функции).
+    /// Останавливается на Break/Continue (управляется циклом-владельцем).
     pub fn exec(&mut self, stmts: &[Stmt]) -> Result<Value, VmError> {
         let mut last = Value::Null;
         for stmt in stmts {
             last = self.exec_stmt(stmt)?;
+            if self.control != ControlFlow::Normal {
+                break;
+            }
         }
         Ok(last)
     }
@@ -162,6 +186,11 @@ impl Vm {
                         break;
                     }
                     last = self.exec(body)?;
+                    match self.control {
+                        ControlFlow::Break => { self.control = ControlFlow::Normal; break; }
+                        ControlFlow::Continue => { self.control = ControlFlow::Normal; continue; }
+                        ControlFlow::Normal => {}
+                    }
                 }
                 Ok(last)
             }
@@ -182,6 +211,12 @@ impl Vm {
                         break;
                     }
                     last = self.exec(body)?;
+                    // Обработка break/continue из тела цикла.
+                    match self.control {
+                        ControlFlow::Break => { self.control = ControlFlow::Normal; break; }
+                        ControlFlow::Continue => { self.control = ControlFlow::Normal; }
+                        ControlFlow::Normal => {}
+                    }
                     iteration_count += 1;
                     // Инкремент: var += 1 (semantics Storm for-loop).
                     if let Some(Value::Int(mut n)) = self.frame.get(var) {
@@ -203,21 +238,27 @@ impl Vm {
                 Ok(val)
             }
             Stmt::Break => {
-                // Break выходит из текущего цикла — handled by loop control flag
+                self.control = ControlFlow::Break;
                 Ok(Value::Null)
             }
             Stmt::Continue => {
-                // Continue переходит к следующей итерации — handled by loop control flag
+                self.control = ControlFlow::Continue;
                 Ok(Value::Null)
             }
             Stmt::Switch { subject, body } => {
-                // Switch: evaluate subject, match against cases, execute matching body
-                let subj_val = self.eval_expr(subject)?;
-                // Упрощённая реализация: switch с одним case (default если нет match)
-                // Полная семантика switch — Ч6.5+ (multi-case, fall-through)
-                let _ = subj_val; // TODO: use for case matching
-                self.exec(body)
+                let subj = self.eval_expr(subject)?;
+                // Найти первый Case, совпадающий по subject; исполнить его тело.
+                for case_stmt in body {
+                    if let Stmt::Case { value, body: case_body, .. } = case_stmt {
+                        let case_val = self.eval_expr(value)?;
+                        if self.value_eq(&subj, &case_val) {
+                            return self.exec(case_body);
+                        }
+                    }
+                }
+                Ok(Value::Null) // нет совпадения — no default в storm switch
             }
+            Stmt::Case { .. } => Ok(Value::Null), // case исполняется только внутри Switch
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
             Stmt::EventHandler { .. } => Err(VmError::NotImplemented("#event_handler")),
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
@@ -232,7 +273,17 @@ impl Vm {
                 Ok(Value::Null)
             }
             Stmt::AssignAddr { .. } => Err(VmError::NotImplemented("&= (AssignAddr)")),
-            Stmt::Case { .. } => Err(VmError::NotImplemented("case")),
+        }
+    }
+
+    /// Равенство значений для switch/case (Int/Float/Str/Bool/Null).
+    fn value_eq(&self, a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Int(x), Value::Int(y)) => x == y,
+            (Value::Float(x), Value::Float(y)) => x == y,
+            (Value::Str(x), Value::Str(y)) => x == y,
+            (Value::Null, Value::Null) => true,
+            _ => false,
         }
     }
 
@@ -240,6 +291,25 @@ impl Vm {
         match target {
             Expr::Ident(name) => {
                 self.frame.set(name, value);
+                Ok(())
+            }
+            Expr::Index { base, index } => {
+                // arr[i] = value — запись в массив.
+                let base_name = match &**base {
+                    Expr::Ident(n) => n.clone(),
+                    _ => return Err(VmError::NotImplemented("index assign: non-ident base")),
+                };
+                let idx_val = self.eval_expr(index)?;
+                let idx = match idx_val {
+                    Value::Int(n) if n >= 0 => n as usize,
+                    Value::Float(f) if f >= 0.0 => f as usize,
+                    _ => return Err(VmError::NotImplemented("index assign: negative/non-int")),
+                };
+                let arr = self.frame.arrays.entry(base_name).or_default();
+                if idx >= arr.len() {
+                    arr.resize(idx + 1, Value::Null);
+                }
+                arr[idx] = value;
                 Ok(())
             }
             Expr::Addr(addr) => self.assign_addr(addr, value),
@@ -265,9 +335,25 @@ impl Vm {
             Expr::Binary { op, lhs, rhs } => self.eval_binary(*op, lhs, rhs),
             Expr::Unary { op, operand } => self.eval_unary(*op, operand),
             Expr::Addr(_) => Err(VmError::NotImplemented("& (Addr)")),
-            Expr::Index { .. } => Err(VmError::NotImplemented("index")),
-            Expr::Member { .. } => Err(VmError::NotImplemented("member")),
-            Expr::MemberDyn { .. } => Err(VmError::NotImplemented("member_dyn")),
+            Expr::Index { base, index } => {
+                // arr[i] — чтение из массива.
+                let base_name = match &**base {
+                    Expr::Ident(n) => n.clone(),
+                    _ => return Err(VmError::NotImplemented("index read: non-ident base")),
+                };
+                let idx_val = self.eval_expr(index)?;
+                let idx = match idx_val {
+                    Value::Int(n) if n >= 0 => n as usize,
+                    Value::Float(f) if f >= 0.0 => f as usize,
+                    _ => return Err(VmError::NotImplemented("index read: negative/non-int")),
+                };
+                match self.frame.arrays.get(&base_name) {
+                    Some(arr) => Ok(arr.get(idx).cloned().unwrap_or(Value::Null)),
+                    None => Ok(Value::Null),
+                }
+            }
+            Expr::Member { .. } => Ok(Value::Null), // Ч6: объекты/атрибуты
+            Expr::MemberDyn { .. } => Ok(Value::Null), // Ч6: динамический атрибут
             Expr::DynCall { .. } => Err(VmError::NotImplemented("dyn_call")),
         }
     }
@@ -306,8 +392,14 @@ impl Vm {
             BinOp::Ne => Ok(Value::Int((l != r) as i32)),
             BinOp::Gt => self.arith_cmp(l, r, |a, b| a > b),
             BinOp::Ge => self.arith_cmp(l, r, |a, b| a >= b),
-            BinOp::BitAnd => todo!("bitwise AND in vm"),
-            BinOp::BitOr => todo!("bitwise OR in vm"),
+            BinOp::BitAnd => {
+                let (li, ri) = (as_i64(&l), as_i64(&r));
+                Ok(Value::Int((li & ri) as i32))
+            }
+            BinOp::BitOr => {
+                let (li, ri) = (as_i64(&l), as_i64(&r));
+                Ok(Value::Int((li | ri) as i32))
+            }
             BinOp::Lt => self.arith_cmp(l, r, |a, b| a < b),
             BinOp::Le => self.arith_cmp(l, r, |a, b| a <= b),
             BinOp::And | BinOp::Or => unreachable!(),

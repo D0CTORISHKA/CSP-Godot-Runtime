@@ -354,10 +354,10 @@ impl Parser {
         match op {
             Some(op) => {
                 self.bump(); // потребляем оператор (у движка — CompileAuxiliaryTokens)
-                let operand = self.l4_bitwise()?;
+                let operand = self.l6()?;
                 Ok(Expr::Unary { op, operand: Box::new(operand) })
             }
-            None => self.l4_bitwise(),
+            None => self.l6(),
         }
     }
 

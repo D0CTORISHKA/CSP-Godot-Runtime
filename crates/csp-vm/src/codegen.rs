@@ -57,8 +57,6 @@ impl ExprCompiler {
             BinOp::Mul => Op::Mul,
             BinOp::Div => Op::Div,
             BinOp::BitAnd => Op::BitAnd,
-            BinOp::BitAnd => Op::BitAnd,
-            BinOp::BitOr => Op::BitOr,
             BinOp::BitOr => Op::BitOr,
             BinOp::Mod => Op::Mod,
             BinOp::Pow => Op::Pow,
