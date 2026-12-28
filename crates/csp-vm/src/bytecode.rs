@@ -159,6 +159,11 @@ impl Emitter {
         self.emit(Instruction::with_operands(Op::Jump, target as u8, 0, 0))
     }
 
+    /// Patch jump instruction at index to point to new target.
+    pub fn patch_jump(&mut self, idx: usize, target: usize) {
+        self.instructions[idx].operand0 = target as u8;
+    }
+
     /// Завершить эмит и вернуть инструкции + константы.
     pub fn finish(self) -> (Vec<Instruction>, Vec<Value>) {
         (self.instructions, self.constants)

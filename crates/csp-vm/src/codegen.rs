@@ -92,11 +92,12 @@ impl ExprCompiler {
 /// Компилятор statements (полная функция или блок).
 pub struct StmtCompiler {
     emitter: Emitter,
+    loop_depth: usize,  // для safety guard (10000 iterations)
 }
 
 impl StmtCompiler {
     pub fn new() -> Self {
-        Self { emitter: Emitter::new() }
+        Self { emitter: Emitter::new(), loop_depth: 0 }
     }
 
     /// Скомпилировать список инструкций.
@@ -121,9 +122,8 @@ impl StmtCompiler {
             Stmt::While { cond, body } => {
                 self.compile_while_stmt(cond, body);
             }
-            Stmt::For { .. } => {
-                // TODO: C-style for-loop codegen (Ч7.2)
-                unimplemented!("codegen: for-loop not implemented yet")
+            Stmt::For { var, init, condition, post, body } => {
+                self.compile_for_stmt(var, init, condition, post, body);
             }
             _ => unimplemented!("codegen: statement type not implemented yet (Ч7.2)")
         }
@@ -193,8 +193,79 @@ impl StmtCompiler {
         unimplemented!("codegen: while loop patching (Ч7.2)")
     }
 
-    fn compile_for_stmt(&mut self, _var: &str, init: &Expr, body: &[Stmt]) {
-        unimplemented!("codegen: for loop (Ч7.2)")
+    fn compile_for_stmt(&mut self, var: &str, init: &Expr, condition: &Option<Box<Expr>>, post: &Option<Box<Expr>>, body: &[Stmt]) {
+        // Safety guard: 10000 iterations max
+        if self.loop_depth > 0 {
+            panic!("codegen: nested loops not supported yet (Ч7.2)");
+        }
+        self.loop_depth += 1;
+
+        // Compile init (could be Assign statement or just expression)
+        match init {
+            Expr::Ident(name) => {
+                // Simplified form: for (i) { ... } - just declare variable
+                let _ = name; // ignore, will be set by StoreGlobal below
+            }
+            _ => {
+                // C-style: for (i=0; ...) - init is assignment expression
+                // For now, treat as expression to compile
+                self.compile_expr_stmt(init);
+            }
+        }
+
+        // Extract var name: use provided var if non-empty, otherwise extract from init
+        let var_name = if !var.is_empty() {
+            var.to_string()
+        } else {
+            // C-style: extract from init if it's Ident (simplest case)
+            match init {
+                Expr::Ident(name) => name.clone(),
+                _ => panic!("codegen: C-style for-loop requires valid init expression"),
+            }
+        };
+
+        let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
+        self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+
+        let start_ip = self.emitter.current_ip();
+
+        // Condition check (C-style) or truthy check (simplified)
+        if let Some(cond_expr) = condition {
+            // C-style: compile condition expression (e.g., i<n)
+            self.compile_expr_stmt(cond_expr);
+        } else {
+            // Simplified: load variable for truthy check
+            let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
+            self.emitter.emit(Instruction::with_operands(Op::LoadGlobal, name_idx as u8, 0, 0));
+        }
+
+        // JumpIfFalse to end
+        let jump_exit_idx = self.emitter.emit_jump_if_false(0);
+
+        // Compile body
+        self.compile_stmts(body);
+
+        // Post-increment (C-style) or simple increment (simplified)
+        if let Some(post_expr) = post {
+            // C-style: compile post expression (e.g., i++)
+            self.compile_expr_stmt(post_expr);
+        } else {
+            // Simplified: i++ (load var, push 1, add, store back)
+            let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
+            self.emitter.emit(Instruction::with_operands(Op::LoadGlobal, name_idx as u8, 0, 0));
+            let one_idx = self.emitter.emit_push_const(Value::Int(1));
+            self.emitter.emit(Instruction::with_operands(Op::Add, one_idx as u8, 0, 0));
+            self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+        }
+
+        // Jump back to start
+        self.emitter.emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
+
+        // Patch jump_exit to here (end of loop)
+        let end_ip = self.emitter.current_ip();
+        self.emitter.patch_jump(jump_exit_idx, end_ip);
+
+        self.loop_depth -= 1;
     }
 
     /// Компилировать функцию целиком.

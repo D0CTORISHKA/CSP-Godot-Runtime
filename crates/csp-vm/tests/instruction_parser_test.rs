@@ -243,8 +243,10 @@ fn test_for_loop() {
         Res::Parsed(stmts) => {
             assert_eq!(stmts.len(), 1);
             match &stmts[0] {
-                ast::Stmt::For { var, init: _, body } => {
+                ast::Stmt::For { var, init: _, condition, post, body } => {
                     assert_eq!(var, "i");
+                    assert!(condition.is_some());
+                    assert!(post.is_some());
                     assert_eq!(body.len(), 1);
                 }
                 _ => panic!("expected For"),

@@ -36,8 +36,15 @@ impl VMInterp {
 
             match instr.op {
                 Op::PushInt => {
-                    // Decode immediate integer from operands (simplified: just push 0 for now)
-                    self.stack.push(Value::Int(0));
+                    // Decode immediate integer from operands
+                    let value = instr.operand0 as i32;
+                    self.stack.push(Value::Int(value));
+                }
+                Op::PushFloat => {
+                    // Decode immediate float (simplified: treat operand0 as bits)
+                    let bits = instr.operand0 as u32;
+                    let value = f32::from_bits(bits);
+                    self.stack.push(Value::Float(value));
                 }
                 Op::PushConst => {
                     let const_idx = instr.operand0 as usize;
@@ -47,7 +54,7 @@ impl VMInterp {
                         return Err(VMError::InvalidConstantIndex(const_idx));
                     }
                 }
-                Op::Add | Op::Sub | Op::Mul | Op::Div => {
+                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Mod | Op::Pow => {
                     let b = self.stack.pop().ok_or(VMError::StackUnderflow)?;
                     let a = self.stack.pop().ok_or(VMError::StackUnderflow)?;
                     let result = self.eval_binop(instr.op, a, b)?;
@@ -59,6 +66,31 @@ impl VMInterp {
                     let result = self.eval_cmpop(instr.op, a, b)?;
                     self.stack.push(result);
                 }
+                Op::And | Op::Or => {
+                    let b = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let a = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let result = self.eval_logicop(instr.op, a, b)?;
+                    self.stack.push(result);
+                }
+                Op::BitAnd | Op::BitOr => {
+                    let b = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let a = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let result = self.eval_bitop(instr.op, a, b)?;
+                    self.stack.push(result);
+                }
+                Op::Not => {
+                    let a = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let truthy = a.truthy();
+                    self.stack.push(Value::Int(if truthy { 0 } else { 1 }));
+                }
+                Op::Neg => {
+                    let a = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    match a {
+                        Value::Int(n) => self.stack.push(Value::Int(-n)),
+                        Value::Float(f) => self.stack.push(Value::Float(-f)),
+                        _ => return Err(VMError::TypeMismatch { op: Op::Neg, left: Box::new(a), right: Box::new(Value::Null) }),
+                    }
+                }
                 Op::StoreGlobal => {
                     let value = self.stack.pop().ok_or(VMError::StackUnderflow)?;
                     let const_idx = instr.operand0 as usize;
@@ -68,22 +100,65 @@ impl VMInterp {
                         }
                     }
                 }
+                Op::LoadGlobal => {
+                    let const_idx = instr.operand0 as usize;
+                    if const_idx < self.current.constants.len() {
+                        if let Value::Str(name) = &self.current.constants[const_idx] {
+                            if let Some(value) = self.globals.get(name) {
+                                self.stack.push(value.clone());
+                            } else {
+                                self.stack.push(Value::Null);
+                            }
+                        }
+                    }
+                }
+                Op::StoreLocal | Op::LoadLocal => {
+                    // Simplified: treat locals same as globals
+                    if instr.op == Op::StoreLocal {
+                        let value = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                        let const_idx = instr.operand0 as usize;
+                        if const_idx < self.current.constants.len() {
+                            if let Value::Str(name) = &self.current.constants[const_idx] {
+                                self.globals.insert(name.clone(), value);
+                            }
+                        }
+                    } else {
+                        let const_idx = instr.operand0 as usize;
+                        if const_idx < self.current.constants.len() {
+                            if let Value::Str(name) = &self.current.constants[const_idx] {
+                                if let Some(value) = self.globals.get(name) {
+                                    self.stack.push(value.clone());
+                                } else {
+                                    self.stack.push(Value::Null);
+                                }
+                            }
+                        }
+                    }
+                }
                 Op::Jump => {
                     let target = instr.operand0 as usize;
                     self.ip = target;
                 }
                 Op::JumpIfFalse => {
                     let value = self.stack.pop().ok_or(VMError::StackUnderflow)?;
-                    let truthy = match value {
-                        Value::Int(n) => n != 0,
-                        Value::Float(f) => f != 0.0,
-                        Value::Str(s) => !s.is_empty(),
-                        Value::Null => false,
-                    };
-                    if !truthy {
+                    if !value.truthy() {
                         let target = instr.operand0 as usize;
                         self.ip = target;
                     }
+                }
+                Op::Call => {
+                    // Simplified: skip for now (functions not fully implemented)
+                    return Err(VMError::UnsupportedOp(Op::Call));
+                }
+                Op::Return => {
+                    // Return top of stack
+                    if let Some(value) = self.stack.pop() {
+                        return Ok(value);
+                    }
+                    return Ok(Value::Null);
+                }
+                Op::Halt => {
+                    return Ok(self.stack.pop().unwrap_or(Value::Null));
                 }
                 _ => {
                     return Err(VMError::UnsupportedOp(instr.op));
@@ -101,6 +176,10 @@ impl VMInterp {
             (Op::Sub, Value::Int(x), Value::Int(y)) => Value::Int(x.wrapping_sub(*y)),
             (Op::Mul, Value::Int(x), Value::Int(y)) => Value::Int(x.wrapping_mul(*y)),
             (Op::Div, Value::Int(x), Value::Int(y)) if *y != 0 => Value::Int(x / *y),
+            (Op::Div, Value::Int(_), Value::Int(y)) if *y == 0 => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            (Op::Mod, Value::Int(x), Value::Int(y)) if *y != 0 => Value::Int(x % *y),
+            (Op::Mod, Value::Int(_), Value::Int(y)) if *y == 0 => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            (Op::Pow, Value::Int(x), Value::Int(y)) => Value::Int(x.pow(*y as u32)),
             _ => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
         };
         Ok(result)
@@ -115,6 +194,28 @@ impl VMInterp {
             (Op::Gt, Value::Int(x), Value::Int(y)) => Value::Int(if x > y { 1 } else { 0 }),
             (Op::Ge, Value::Int(x), Value::Int(y)) => Value::Int(if x >= y { 1 } else { 0 }),
             _ => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+        };
+        Ok(result)
+    }
+
+    fn eval_logicop(&self, op: Op, a: Value, b: Value) -> Result<Value, VMError> {
+        let a_truthy = a.truthy();
+        let b_truthy = b.truthy();
+        let result = match op {
+            Op::And => if a_truthy && b_truthy { Value::Int(1) } else { Value::Int(0) },
+            Op::Or => if a_truthy || b_truthy { Value::Int(1) } else { Value::Int(0) },
+            _ => return Err(VMError::UnsupportedOp(op)),
+        };
+        Ok(result)
+    }
+
+    fn eval_bitop(&self, op: Op, a: Value, b: Value) -> Result<Value, VMError> {
+        let a_val = crate::vm::as_i64(&a);
+        let b_val = crate::vm::as_i64(&b);
+        let result = match op {
+            Op::BitAnd => Value::Int((a_val & b_val) as i32),
+            Op::BitOr => Value::Int((a_val | b_val) as i32),
+            _ => return Err(VMError::UnsupportedOp(op)),
         };
         Ok(result)
     }
