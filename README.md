@@ -107,6 +107,12 @@
   - Скрипты: VM исполняет логику модов
   - Интеграционные тесты на реальной игре
 
+- **Ч7 — bytecode codegen (AST → bytecode)**: 🔄 **в процессе** (2026-12-28)
+  - ✅ **Ч7.3**: ExprCompiler (Literal, Ident, Call, Binary, Unary, Index, Member, MemberDyn, DynCall, логические операторы)
+  - ✅ **Ч7.3**: StmtCompiler (Expr, Assign, If, While, For, VarDecl) с jump patching для control flow
+  - ✅ Тесты: 4/4 codegen_interp + 26/26 instruction_parser + 8/8 ch6_smoke
+  - ⏳ **Ч7.4**: Switch/Case/Break/Continue, FuncDef/Return, Label/EventHandler/ExternDecl, связка codegen → JIT → native
+
 - **Ч20 — шейдеры (аудит Ч18 завершён)**: 🔄 реализация
   - **Стратегия (принцип «слой совместимости»)**: читаем оригинальные шейдеры игры напрямую, не переупаковываем файлы игры. `.fx` (213 шт, текстовый HLSL техник D3D9) и `.vso`/`.pso` (6701+18108, legacy bytecode `01 01 ff ff`) → **SPIR-V** — исполняется Godot-рендерером нативно.
   - **Компилятор шейдеров**: **официальный vkd3d Wine** (https://gitlab.winehq.org/wine/vkd3d, master `3d46308`, 2026-12-10) — единственный разрешённый источник vkd3d в проекте. Подтверждено в этой сборке: `VKD3D_SHADER_SOURCE_D3D_BYTECODE` («Direct3D shader model 1, 2, and 3», include/vkd3d_shader.h:1639) → `SPIRV_BINARY`/`SPIRV_TEXT` (:3151), SM1–3 lowering — libs/vkd3d-shader/d3dbc.c.
