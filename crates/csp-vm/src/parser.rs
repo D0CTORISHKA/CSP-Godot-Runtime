@@ -773,7 +773,8 @@ impl Parser {
             _ => {
                 // Один инструкции (вызов функции или метка).
                 let stmt = self.parse_statement()?;
-                Ok((vec![stmt], false))
+                let has_else = self.peek() == Tok::Else;
+                Ok((vec![stmt], has_else))
             }
         }
     }
