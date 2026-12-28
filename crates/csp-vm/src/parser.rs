@@ -311,18 +311,36 @@ impl Parser {
     /// упадёт выше по стеку — так же и у движка).
     fn l4(&mut self) -> PResult<Expr> {
         let lhs = self.l5()?;
+        let peeked = self.peek();
+        if peeked == Tok::Amp || peeked == Tok::Pipe {
+            return self.l4_bitwise();
+        }
         if self.peek() == Tok::Caret {
-            self.bump(); // CompileAuxiliaryTokens: на головной токен RHS
+            self.bump();
             let rhs = self.l5()?;
             return Ok(Expr::Binary { op: BinOp::Pow, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
-
     /// L5 (expression.cpp:1191-1215): унарные `+` `-` `!` (префикс).
     ///
     /// Движок: читает тип оператора, при OP_PLUS/OP_MINUS/OP_BOOL_NEG делает
     /// CompileAuxiliaryTokens (проедает оператор), зовёт L6, и ЭМИТИТ только
+    /// Левоассоциативны: `a & b | c` = `((a & b) | c)`.
+    fn l4_bitwise(&mut self) -> PResult<Expr> {
+        let mut lhs = self.l5()?;
+        loop {
+            let op = match self.peek() {
+                Tok::Amp => BinOp::BitAnd,
+                Tok::Pipe => BinOp::BitOr,
+                _ => break,
+            };
+            self.bump();
+            let rhs = self.l5()?;
+            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+        }
+        Ok(lhs)
+    }
     /// OP_SMINUS (для `-`) и OP_BOOL_NEG (для `!`). **Унарный `+` не эмитит
     /// ничего** — NO-OP. В AST узел Plus сохраняем (верность исходнику),
     /// codegen (Фаза 3) опустит его.
@@ -336,10 +354,10 @@ impl Parser {
         match op {
             Some(op) => {
                 self.bump(); // потребляем оператор (у движка — CompileAuxiliaryTokens)
-                let operand = self.l6()?;
+                let operand = self.l4_bitwise()?;
                 Ok(Expr::Unary { op, operand: Box::new(operand) })
             }
-            None => self.l6(),
+            None => self.l4_bitwise(),
         }
     }
 

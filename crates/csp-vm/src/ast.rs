@@ -65,17 +65,21 @@ pub enum BinOp {
     Eq,
     Ne,
     Gt,
+    // L1 continued
     Ge,
     Lt,
-    Le,
     // L2 — сложение/вычитание
-    Add,
-    Sub,
     // L3 — умножение/деление/остаток
+    Le,
+    Sub,
     Mul,
     Div,
     Mod,
+    Add,
     // L4 — степень (НЕассоциативна: одно вхождение на уровень)
+    // L4.5 — побитовые операции
+    BitAnd,
+    BitOr,
     Pow,
 }
 
@@ -83,6 +87,7 @@ impl BinOp {
     /// Человекочитаемое имя для сообщений об ошибках.
     pub fn name(&self) -> &'static str {
         match self {
+            BinOp::BitAnd | BinOp::BitOr => "bitwise", // L4.5
             BinOp::And => "&&",
             BinOp::Or => "||",
             BinOp::Eq => "==",
@@ -375,5 +380,11 @@ mod tests {
         let c = Expr::Int(2);
         assert_eq!(a, b);
         assert_ne!(a, c);
+    }
+}
+impl BinOp {
+    /// Побитовые операции для codegen
+    pub fn is_bitwise(&self) -> bool {
+        matches!(self, BinOp::BitAnd | BinOp::BitOr)
     }
 }

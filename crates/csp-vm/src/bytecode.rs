@@ -27,7 +27,6 @@ pub enum Op {
     Div = 0x13,
     /// Modulo.
     Mod = 0x14,
-    /// Power.
     Pow = 0x15,
     /// Equal.
     Eq = 0x20,
@@ -41,10 +40,11 @@ pub enum Op {
     Gt = 0x24,
     /// Greater or equal.
     Ge = 0x25,
-    /// Logical and.
     And = 0x30,
     /// Logical or.
     Or = 0x31,
+    BitAnd = 0x16,
+    BitOr = 0x17,
     /// Logical not.
     Not = 0x32,
     /// Unary minus.

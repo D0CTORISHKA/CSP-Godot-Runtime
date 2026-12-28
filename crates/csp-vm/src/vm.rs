@@ -1,4 +1,3 @@
-//! VM-фрейм (Ч5.3): locals, аргументы, вызовы — первый исполняемый код.
 //!
 //! Tree-walking интерпретатор поверх AST. Формулировка поведения — через
 //! семантику движка (refs/storm-engine/src/libs/core/src/data.cpp):
@@ -20,6 +19,7 @@
 use crate::ast::{AddrOf, BinOp, Expr, Stmt, UnOp};
 
 /// Ошибка VM.
+use crate::bytecode::Op;
 #[derive(Debug, Clone, PartialEq)]
 pub enum VmError {
     /// Неизвестная функция.
@@ -306,6 +306,8 @@ impl Vm {
             BinOp::Ne => Ok(Value::Int((l != r) as i32)),
             BinOp::Gt => self.arith_cmp(l, r, |a, b| a > b),
             BinOp::Ge => self.arith_cmp(l, r, |a, b| a >= b),
+            BinOp::BitAnd => todo!("bitwise AND in vm"),
+            BinOp::BitOr => todo!("bitwise OR in vm"),
             BinOp::Lt => self.arith_cmp(l, r, |a, b| a < b),
             BinOp::Le => self.arith_cmp(l, r, |a, b| a <= b),
             BinOp::And | BinOp::Or => unreachable!(),
