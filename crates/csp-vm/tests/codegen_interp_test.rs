@@ -1,7 +1,7 @@
 //! Интеграционный тест: полный цикл компиляции и исполнения.
 
-use csp_vm::parser::Parser;
 use csp_vm::codegen::StmtCompiler;
+use csp_vm::parser::Parser;
 use csp_vm::vm_interp::VMInterp;
 
 fn compile_main(stmts: &[csp_vm::ast::Stmt]) -> csp_vm::bytecode::CompiledFunction {

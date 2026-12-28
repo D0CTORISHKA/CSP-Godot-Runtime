@@ -137,7 +137,15 @@ impl Tok {
     pub fn has_data(&self) -> bool {
         matches!(
             self,
-            Tok::Number | Tok::FloatNumber | Tok::StrLit | Tok::Ident | Tok::Include | Tok::Libriary | Tok::File | Tok::Define | Tok::Invalid
+            Tok::Number
+                | Tok::FloatNumber
+                | Tok::StrLit
+                | Tok::Ident
+                | Tok::Include
+                | Tok::Libriary
+                | Tok::File
+                | Tok::Define
+                | Tok::Invalid
         )
     }
 }
@@ -283,12 +291,19 @@ fn scan_argument(src: &[u8], off: usize) -> usize {
         if sym == b';' {
             return size;
         }
-        if matches!(sym, b'{' | b'}' | b':' | b'(' | b')' | b'[' | b']' | b'^' | b'%' | b',') {
+        if matches!(
+            sym,
+            b'{' | b'}' | b':' | b'(' | b')' | b'[' | b']' | b'^' | b'%' | b','
+        ) {
             return size;
         }
         if sym == b'*' {
             // смотрим на следующий символ: '*=' → 2, иначе 1
-            return if src.get(i + 1) == Some(&b'=') && size == 0 { 2 } else { size.min(1).max(if size == 0 { 1 } else { size }) };
+            return if src.get(i + 1) == Some(&b'=') && size == 0 {
+                2
+            } else {
+                size.min(1).max(if size == 0 { 1 } else { size })
+            };
         }
         if sym == b'.' {
             if size == 0 {
@@ -304,7 +319,12 @@ fn scan_argument(src: &[u8], off: usize) -> usize {
             if size == 0 {
                 let two = matches!(
                     (sym, src.get(i + 1).copied()),
-                    (b'>', Some(b'=')) | (b'<', Some(b'=')) | (b'=', Some(b'=')) | (b'!', Some(b'=')) | (b'&', Some(b'&')) | (b'|', Some(b'|'))
+                    (b'>', Some(b'='))
+                        | (b'<', Some(b'='))
+                        | (b'=', Some(b'='))
+                        | (b'!', Some(b'='))
+                        | (b'&', Some(b'&'))
+                        | (b'|', Some(b'|'))
                 );
                 return if two { 2 } else { 1 };
             }
@@ -346,7 +366,12 @@ pub fn tokenize(src: &str) -> Vec<Token> {
     let mut line = 1u32;
 
     let push = |out: &mut Vec<Token>, tok: Tok, data: String, line: u32| {
-        out.push(Token { tok, data, directive_name: None, line });
+        out.push(Token {
+            tok,
+            data,
+            directive_name: None,
+            line,
+        });
     };
     // Ожидается ли строка-имя-файла следующим токеном (Get() движка после #include/#libriary/#file).
     let mut pending_file_directive = false;
@@ -397,7 +422,10 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             match src[i + 2..].windows(2).position(|w| w == *b"*/") {
                 Some(rel) => {
                     // считаем строки внутри комментария
-                    line += src[i + 2..i + 2 + rel].iter().filter(|&&b| b == b'\n').count() as u32;
+                    line += src[i + 2..i + 2 + rel]
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count() as u32;
                     i = i + 2 + rel + 2;
                 }
                 None => {
@@ -450,7 +478,12 @@ pub fn tokenize(src: &str) -> Vec<Token> {
         let directive_name = if matches!(tok, Tok::Declaration) {
             // После '#' должен идти идентификатор (func/var)
             let mut name = String::new();
-            while i < src.len() && src[i] != b' ' && src[i] != b'\t' && src[i] != b'\r' && src[i] != b'\n' {
+            while i < src.len()
+                && src[i] != b' '
+                && src[i] != b'\t'
+                && src[i] != b'\r'
+                && src[i] != b'\n'
+            {
                 name.push(src[i] as char);
                 i += 1;
             }
@@ -459,7 +492,12 @@ pub fn tokenize(src: &str) -> Vec<Token> {
             None
         };
 
-        out.push(Token { tok, data: low, directive_name, line });
+        out.push(Token {
+            tok,
+            data: low,
+            directive_name,
+            line,
+        });
         pending_file_directive = matches!(tok, Tok::Include | Tok::Libriary | Tok::File);
     }
 
@@ -510,7 +548,14 @@ mod tests {
         // "a = 1;\r\n" → [Ident(a)][Eq][Number][Semi][LineFeed][End]
         assert_eq!(
             kinds("a = 1;\r\n"),
-            vec![Tok::Ident, Tok::Eq, Tok::Number, Tok::Semi, Tok::LineFeed, Tok::End]
+            vec![
+                Tok::Ident,
+                Tok::Eq,
+                Tok::Number,
+                Tok::Semi,
+                Tok::LineFeed,
+                Tok::End
+            ]
         );
     }
 
@@ -561,7 +606,12 @@ mod tests {
         let toks = tokenize("\"a\"b\"");
         assert_eq!(
             toks[0],
-            Token { tok: Tok::StrLit, data: "a".into(), directive_name: None, line: 1 }
+            Token {
+                tok: Tok::StrLit,
+                data: "a".into(),
+                directive_name: None,
+                line: 1
+            }
         );
         // незакрытая строка → Invalid
         assert!(matches!(tokenize("\"abc")[0].tok, Tok::Invalid));

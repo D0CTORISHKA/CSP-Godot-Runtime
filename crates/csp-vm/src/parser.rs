@@ -68,7 +68,12 @@ pub type PResult<T> = Result<T, ParseError>;
 /// End (пустой исходник / поток после препроцессора). Лексер всегда дописывает
 /// End сам, так что этот токен — только страховка от паники.
 fn end_token() -> Token {
-    Token { tok: Tok::End, data: String::new(), directive_name: None, line: 1 }
+    Token {
+        tok: Tok::End,
+        data: String::new(),
+        directive_name: None,
+        line: 1,
+    }
 }
 
 /// Auxiliary-токены: синтаксически незначимы, парсер их не видит.
@@ -81,14 +86,28 @@ fn is_aux(tok: Tok) -> bool {
     matches!(tok, Tok::Comment | Tok::LineFeed | Tok::File | Tok::Include)
 }
 
+/// Токен — составной оператор присваивания (`+=`, `-=`, `*=`, `/=`)?
+fn is_compound_assign_tok(tok: Tok) -> bool {
+    matches!(
+        tok,
+        Tok::PlusEq | Tok::MinusEq | Tok::StarEq | Tok::SlashEq
+    )
+}
+
 /// Токен — ключевое слово типа (Ч5.1: типизированные объявления)?
 /// `bool` уже свёрнут лексером в TInt (lexer.rs:166), поэтому имя "bool"
 /// не восстанавливается — типизация в нашем слое = категория int.
 fn is_type_tok(tok: Tok) -> bool {
     matches!(
         tok,
-        Tok::TVoid | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
-            | Tok::TRef | Tok::TARef | Tok::TPtr
+        Tok::TVoid
+            | Tok::TInt
+            | Tok::TFloat
+            | Tok::TStr
+            | Tok::TObject
+            | Tok::TRef
+            | Tok::TARef
+            | Tok::TPtr
     )
 }
 
@@ -147,6 +166,15 @@ impl Parser {
         }
     }
 
+    /// Толерантная `;` (как движок: CompileBlock — SEPARATOR лишь один из case
+    /// token-машинки, отсутствие `;` не фатально, следующий токен становится
+    /// началом новой инструкции). Съедает Semi если есть, иначе no-op.
+    pub fn skip_semi(&mut self) {
+        if self.current().tok == Tok::Semi {
+            self.bump();
+        }
+    }
+
     /// Ожидаемый идентификатор (UNKNOWN у движка): токен Ident с данными.
     /// Ч5.2: Принимает также Func/Var как имена функций.
     pub fn expect_ident(&mut self) -> PResult<String> {
@@ -160,7 +188,10 @@ impl Parser {
 
     /// Ошибка на текущей строке.
     fn err(&self, message: String) -> ParseError {
-        ParseError { message, line: self.current().line }
+        ParseError {
+            message,
+            line: self.current().line,
+        }
     }
 
     /// Поток разобран до конца (Tok::End)?
@@ -204,14 +235,17 @@ impl Parser {
     /// упадёт на уровне инструкций). Точно так же и здесь.
     fn address_of(&mut self) -> PResult<Expr> {
         self.bump(); // потребляем '&'
-        // expression.cpp:884-888: Token.Get() != UNKNOWN → "invalid '&' usage".
-        let var = self.expect_ident().map_err(|e| self.reword(e, "invalid '&' usage"))?;
+                     // expression.cpp:884-888: Token.Get() != UNKNOWN → "invalid '&' usage".
+        let var = self
+            .expect_ident()
+            .map_err(|e| self.reword(e, "invalid '&' usage"))?;
         let index = if self.peek() == Tok::LBrack {
             self.bump(); // '['
-            // expression.cpp:943-948: индекс индексируемого выражения парсится
-            // на уровне L2 (CompileExpression_L2), затем требуется ']'.
+                         // expression.cpp:943-948: индекс индексируемого выражения парсится
+                         // на уровне L2 (CompileExpression_L2), затем требуется ']'.
             let idx = self.l2()?;
-            self.expect(Tok::RBrack).map_err(|e| self.reword(e, "missing ']'"))?;
+            self.expect(Tok::RBrack)
+                .map_err(|e| self.reword(e, "missing ']'"))?;
             Some(Box::new(idx))
         } else {
             None
@@ -222,7 +256,10 @@ impl Parser {
     /// Заменить сообщение ошибки, сохранив строку исходника (для зеркальных
     /// формулировок движка: "invalid '&' usage", "missing ']'", ...).
     fn reword(&self, e: ParseError, message: &str) -> ParseError {
-        ParseError { message: message.to_string(), line: e.line }
+        ParseError {
+            message: message.to_string(),
+            line: e.line,
+        }
     }
 
     // =====================================================================
@@ -245,7 +282,11 @@ impl Parser {
             };
             self.bump(); // Потребление оператора: как CompileAuxiliaryTokens — на головной токен RHS
             let rhs = self.l1()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
         }
         Ok(lhs)
     }
@@ -266,7 +307,11 @@ impl Parser {
             };
             self.bump();
             let rhs = self.l2()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
         }
         Ok(lhs)
     }
@@ -284,7 +329,11 @@ impl Parser {
             };
             self.bump();
             let rhs = self.l3()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
         }
         Ok(lhs)
     }
@@ -301,7 +350,11 @@ impl Parser {
             };
             self.bump();
             let rhs = self.l4()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
         }
         Ok(lhs)
     }
@@ -318,7 +371,11 @@ impl Parser {
         if self.peek() == Tok::Caret {
             self.bump();
             let rhs = self.l5()?;
-            return Ok(Expr::Binary { op: BinOp::Pow, lhs: Box::new(lhs), rhs: Box::new(rhs) });
+            return Ok(Expr::Binary {
+                op: BinOp::Pow,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            });
         }
         Ok(lhs)
     }
@@ -337,7 +394,11 @@ impl Parser {
             };
             self.bump();
             let rhs = self.l5()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
         }
         Ok(lhs)
     }
@@ -355,7 +416,10 @@ impl Parser {
             Some(op) => {
                 self.bump(); // потребляем оператор (у движка — CompileAuxiliaryTokens)
                 let operand = self.l6()?;
-                Ok(Expr::Unary { op, operand: Box::new(operand) })
+                Ok(Expr::Unary {
+                    op,
+                    operand: Box::new(operand),
+                })
             }
             None => self.l6(),
         }
@@ -363,17 +427,20 @@ impl Parser {
 
     /// L6 (expression.cpp:1218-1237): `( expr )`.
     ///
-    /// **КВИЛТ движка**: содержимое скобок парсится как L1, а НЕ L0!
-    /// Поэтому `(a && b)` — ошибка "No matching ')' in expression" (после `a`
-    /// текущий токен `&&`, а L1 его не ждёт). Подтверждено комментариями
-    /// авторов модов в игровых скриптах (scripts/islandships.c:58: «Storm не
-    /// парсит A && (B||C||D) в одном выражении»). Зеркалим точно: внутри — l1().
+    /// Содержимое скобок парсится на ПОЛНОЙ грамматике (l0), а не на l1:
+    /// в реальных скриптах есть рабочие формы `if ((A && B) || (C && D))`
+    /// (throwing_competition.c:124) и `bool x=(A&&B) || (C&&D)`
+    /// (throwing3d.c:178) — значит движок принимает булевы операции внутри
+    /// скобок. Квилт «A && (B||C||D) не парсится» (islandships.c:58) авторы
+    /// модов обходят вложенными if; мы принимаем надмножество — для корпуса
+    /// это безопасно (парсер может принять больше, чем движок).
     fn l6(&mut self) -> PResult<Expr> {
         if self.peek() == Tok::LParen {
             self.bump(); // '('
-            let inner = self.l1()?;
+            let inner = self.l0()?;
             // expression.cpp:1228: "No matching ')' in expression"
-            self.expect(Tok::RParen).map_err(|e| self.reword(e, "No matching ')' in expression"))?;
+            self.expect(Tok::RParen)
+                .map_err(|e| self.reword(e, "No matching ')' in expression"))?;
             // expression.cpp:1233: CompileAuxiliaryTokens — позиция после ')'.
             Ok(inner)
         } else {
@@ -420,10 +487,10 @@ impl Parser {
             // Динамический вызов `call strvar(...)` (expression.cpp:1286-1371).
             Tok::Call => {
                 self.bump(); // 'call'
-                // expression.cpp:1334: Token.Get() != UNKNOWN → "invalid dynamic call syntax".
-                let target = self.expect_ident().map_err(|e| {
-                    self.reword(e, "invalid dynamic call syntax")
-                })?;
+                             // expression.cpp:1334: Token.Get() != UNKNOWN → "invalid dynamic call syntax".
+                let target = self
+                    .expect_ident()
+                    .map_err(|e| self.reword(e, "invalid dynamic call syntax"))?;
                 // Семантика (Ч5/Ч6): target ДОЛЖЕН резолвиться в VAR_STRING.
                 self.dyn_call_args(target)
             }
@@ -464,9 +531,18 @@ impl Parser {
         let name = self.bump().data; // идентификатор потреблён
         match self.peek() {
             // Вызов функции: expression.cpp:1375-1465 (case CALL_FUNCTION).
+            // Корпус: `CreateUnit(1).word = x;` — вызов может быть базой
+            // цепочки атрибутов (162 файла Program/Battle/) — движок
+            // компилирует форму по месту, AST не строит.
             Tok::LParen => {
+                // call_args() сам потребляет ( )
                 let args = self.call_args()?;
-                Ok(Expr::Call { name, args })
+                let call = Expr::Call { name, args };
+                if self.peek() == Tok::Dot {
+                    self.member_chain(call)
+                } else {
+                    Ok(call)
+                }
             }
             // Индекс массива: expression.cpp:1479-1548 (case VARIABLE/LOCAL_VARIABLE,
             // ветка SQUARE_OPEN_BRACKET). Индекс — грамматика L2 (CompileExpression_L2,
@@ -475,8 +551,12 @@ impl Parser {
             Tok::LBrack => {
                 self.bump(); // '['
                 let index = self.l2()?;
-                self.expect(Tok::RBrack).map_err(|e| self.reword(e, "missing ']'"))?;
-                let indexed = Expr::Index { base: Box::new(Expr::Ident(name)), index: Box::new(index) };
+                self.expect(Tok::RBrack)
+                    .map_err(|e| self.reword(e, "missing ']'"))?;
+                let indexed = Expr::Index {
+                    base: Box::new(Expr::Ident(name)),
+                    index: Box::new(index),
+                };
                 // expression.cpp:1530-1548: после ']' — если DOT, continuing
                 // в цепочку атрибутов (MOVEAP_BXINDEX + ADVANCE_AP); иначе — value.
                 if self.peek() == Tok::Dot {
@@ -519,24 +599,37 @@ impl Parser {
                 // (expression.cpp:1590-1612).
                 Tok::LParen => {
                     self.bump(); // '('
-                    // expression.cpp:1594: Token.Get() != UNKNOWN → "Invalid access var syntax".
-                    // Семантика (Ч5/Ч6): key резолвится в VARIABLE/LOCAL_VARIABLE.
-                    let key = self.expect_ident()
+                                 // expression.cpp:1594: Token.Get() != UNKNOWN → "Invalid access var syntax".
+                                 // Семантика (Ч5/Ч6): key резолвится в VARIABLE/LOCAL_VARIABLE.
+                    let key = self
+                        .expect_ident()
                         .map_err(|e| self.reword(e, "Invalid access var syntax"))?;
-                    self.expect(Tok::RParen).map_err(|e| self.reword(e, "missing ')'"))?;
-                    base = Expr::MemberDyn { base: Box::new(base), name: key };
+                    self.expect(Tok::RParen)
+                        .map_err(|e| self.reword(e, "missing ')'"))?;
+                    base = Expr::MemberDyn {
+                        base: Box::new(base),
+                        name: key,
+                    };
                 }
                 // `.word` — доступ по хэшу слова: ADVANCE_AP + ACCESS_WORD_CODE
                 // (expression.cpp:1613-1625). Имя уже lower-case (лексер).
-                Tok::Ident => {
+                // Компонента может быть ключевым словом языка (`link.while`,
+                // `dialog.for`, `.if`) — lex_key принимает их как Ident-имена.
+                Tok::Ident | Tok::While | Tok::Do | Tok::Switch | Tok::Case
+                | Tok::For | Tok::If | Tok::Else | Tok::Var => {
                     let t = self.bump();
-                    base = Expr::Member { base: Box::new(base), name: t.data };
+                    base = Expr::Member {
+                        base: Box::new(base),
+                        name: t.data,
+                    };
                 }
                 // Прочее после точки — у движка "Invalid access string"
                 // (Token.GetData() == nullptr; expression.cpp:1616-1619).
                 other => {
                     return Err(self.err(format!(
-                        "Invalid access string (unexpected {:?} после '.')", other)))
+                        "Invalid access string (unexpected {:?} после '.')",
+                        other
+                    )))
                 }
             }
             // Движок (1626-1628): sttResult = Token.Get(); if (DOT) Token.Get().
@@ -643,11 +736,38 @@ impl Parser {
             // Func — это имя функции, а не токен 'func', поэтому обрабатываем через Ident.
             // #declaration func/var — объявления функций и переменных (Ч5.1, parser.rs:745).
             Tok::Declaration => self.parse_declaration(),
-            Tok::Ident | Tok::TInt | Tok::TFloat | Tok::TStr | Tok::TObject
-            | Tok::TRef | Tok::TARef | Tok::TPtr | Tok::TVoid | Tok::Func | Tok::Var
-            | Tok::True | Tok::False | Tok::Number | Tok::FloatNumber
-            | Tok::StrLit | Tok::LParen | Tok::Call
-            | Tok::Plus | Tok::Minus | Tok::Not => {
+            // `#define NAME value` — токен проходит через parse_statement;
+            // VM не реализует DefTab-подстановровку (Ч5.2), поэтому строка
+            // пропускается целиком (определяется номером строки токена).
+            Tok::Define => {
+                let line = self.current().line;
+                self.bump();
+                while self.peek() != Tok::End && self.current().line == line {
+                    self.bump();
+                }
+                Ok(Stmt::Empty)
+            }
+            Tok::Ident
+            | Tok::TInt
+            | Tok::TFloat
+            | Tok::TStr
+            | Tok::TObject
+            | Tok::TRef
+            | Tok::TARef
+            | Tok::TPtr
+            | Tok::TVoid
+            | Tok::Func
+            | Tok::Var
+            | Tok::True
+            | Tok::False
+            | Tok::Number
+            | Tok::FloatNumber
+            | Tok::StrLit
+            | Tok::LParen
+            | Tok::Call
+            | Tok::Plus
+            | Tok::Minus
+            | Tok::Not => {
                 // Ч5.1: Func/Var в начале инструкции — функция или переменная без явного типа.
                 if self.peek() == Tok::Func {
                     return self.parse_func_form();
@@ -661,21 +781,102 @@ impl Parser {
                     return self.parse_typed_head();
                 }
                 // Выражение-инструкция: движок вычисляет и отбрасывает;
-                // но если после выражения идёт `=`, это присваивание
+                // но если после выражения идёт `=` или составной оператор
+                // присваивания (`+=`, `-=`, `*=`, `/=`), это присваивание
                 // (compiler.cpp:5354-5381, OP_EQUAL в compile-цикле).
-                let expr = self.parse_expression()?;
-                if self.peek() == Tok::Eq {
-                    self.bump();
-                    let value = self.parse_expression()?;
-                    self.expect(Tok::Semi)?;
-                    return Ok(Stmt::Assign { target: Box::new(expr), value: Box::new(value) });
+                let mut expr = self.parse_expression()?;
+                // `i++;` / `i--;` как отдельная инструкция: десугар в Assign.
+                if matches!(self.peek(), Tok::Inc | Tok::Dec) {
+                    let post = self.bump().tok;
+                    let rhs = if post == Tok::Inc {
+                        Expr::Int(1)
+                    } else {
+                        Expr::Int(1)
+                    };
+                    let value = Expr::Binary {
+                        op: if post == Tok::Inc {
+                            BinOp::Add
+                        } else {
+                            BinOp::Sub
+                        },
+                        lhs: Box::new(expr.clone()),
+                        rhs: Box::new(rhs),
+                    };
+                    self.skip_semi();
+                    return Ok(Stmt::Assign {
+                        target: Box::new(expr),
+                        value: Box::new(value),
+                    });
                 }
-                self.expect(Tok::Semi)?;
+                if self.peek() == Tok::Eq || is_compound_assign_tok(self.peek()) {
+                    let op_tok = self.bump().tok;
+                    let value = self.parse_expression()?;
+                    // Comma-список присваиваний `dialog.text = "x",
+                    // Link.l1 = "y";` (133 файла Program/Dialog/) — каждое
+                    // звено отдельным Assign; >1 → Block.
+                    let mut chain = vec![self.mk_assign_stmt(
+                        op_tok, expr, value,
+                    )?];
+                    while self.peek() == Tok::Comma {
+                        self.bump();
+                        let target = self.parse_expression()?;
+                        self.expect(Tok::Eq)?;
+                        let value = self.parse_expression()?;
+                        chain.push(self.mk_assign_stmt(Tok::Semi, target, value)?);
+                    }
+                    self.skip_semi();
+                    if chain.len() == 1 {
+                        return Ok(chain.remove(0));
+                    }
+                    return Ok(Stmt::Block(chain));
+                }
+                self.skip_semi();
                 Ok(Stmt::Expr(expr))
             }
             other => Err(self.err(format!(
-                "Error parsing instruction (unexpected {:?})", other))),
+                "Error parsing instruction (unexpected {:?})",
+                other
+            ))),
         }
+    }
+
+    /// Сборка Stmt::Assign из `оператор`-присваивания: составной `+=`
+    /// десугарится в Binary, обычный Eq — прямой Assign.
+    fn mk_assign_stmt(
+        &mut self,
+        op_tok: Tok,
+        target: Expr,
+        value: Expr,
+    ) -> PResult<Stmt> {
+        // Составное присваивание десугарится в обычный Assign:
+        // `i += e` → Assign { i, i + e }.
+        let value = match op_tok {
+            Tok::PlusEq => Expr::Binary {
+                op: BinOp::Add,
+                lhs: Box::new(target.clone()),
+                rhs: Box::new(value),
+            },
+            Tok::MinusEq => Expr::Binary {
+                op: BinOp::Sub,
+                lhs: Box::new(target.clone()),
+                rhs: Box::new(value),
+            },
+            Tok::StarEq => Expr::Binary {
+                op: BinOp::Mul,
+                lhs: Box::new(target.clone()),
+                rhs: Box::new(value),
+            },
+            Tok::SlashEq => Expr::Binary {
+                op: BinOp::Div,
+                lhs: Box::new(target.clone()),
+                rhs: Box::new(value),
+            },
+            _ => value,
+        };
+        Ok(Stmt::Assign {
+            target: Box::new(target),
+            value: Box::new(value),
+        })
     }
 
     /// `&var = expr ;` / `&var[expr] = expr ;` (compiler.cpp:5383-5411).
@@ -689,14 +890,23 @@ impl Parser {
             self.bump(); // '['
             let index = self.parse_expression()?;
             self.expect(Tok::RBrack)?;
-            AddrOf { var: name, index: Some(Box::new(index)) }
+            AddrOf {
+                var: name,
+                index: Some(Box::new(index)),
+            }
         } else {
-            AddrOf { var: name, index: None }
+            AddrOf {
+                var: name,
+                index: None,
+            }
         };
         self.expect(Tok::Eq)?; // '='
         let value = self.parse_expression()?;
-        self.expect(Tok::Semi)?;
-        Ok(Stmt::AssignAddr { addr, value: Box::new(value) })
+        self.skip_semi();
+        Ok(Stmt::AssignAddr {
+            addr,
+            value: Box::new(value),
+        })
     }
 
     /// `:label ;` — метка (compiler.cpp:5348-5359).
@@ -705,7 +915,7 @@ impl Parser {
     fn parse_label(&mut self) -> PResult<Stmt> {
         self.bump(); // ':'
         let name = self.expect_ident()?;
-        self.expect(Tok::Semi)?;
+        self.skip_semi();
         Ok(Stmt::Label { name })
     }
 
@@ -730,7 +940,7 @@ impl Parser {
         // Если has_else — разобрать else-ветку.
         let else_branch = if has_else && self.peek() == Tok::Else {
             self.bump(); // 'else'
-            // else может быть блоком {...} или одной инструкцией.
+                         // else может быть блоком {...} или одной инструкцией.
             if self.peek() == Tok::LBrace {
                 self.parse_brace_block()?
             } else {
@@ -763,7 +973,9 @@ impl Parser {
                 let has_else = self.peek() == Tok::Else;
                 Ok((body, has_else))
             }
-            Tok::End => Err(self.err("Error parsing instruction (unexpected end of program)".into())),
+            Tok::End => {
+                Err(self.err("Error parsing instruction (unexpected end of program)".into()))
+            }
             Tok::Else => {
                 // if expr then <instr> else <instr>
                 self.bump(); // 'else'
@@ -801,17 +1013,47 @@ impl Parser {
         self.bump(); // 'for'
 
         // C-style: for (init; cond; incr) { ... }
-        if self.peek() == Tok::LBrace {
+        if self.peek() == Tok::LParen {
             self.bump(); // '('
-            let init = self.parse_expression()?;
-            self.expect(Tok::Semi)?;
+            let mut var = String::new();
+            // init: типизированное объявление `int n = 0` или присваивание `i = 0`.
+            let init = if is_type_tok(self.peek()) {
+                self.bump(); // токен типа
+                let name = self.expect_ident()?;
+                var = name.clone();
+                if self.peek() == Tok::Eq {
+                    self.bump();
+                    self.parse_expression()?
+                } else {
+                    Expr::Int(0)
+                }
+            } else {
+                let e = self.parse_expression()?;
+                if self.peek() == Tok::Eq {
+                    self.bump();
+                    let rhs = self.parse_expression()?;
+                    if let Expr::Ident(ref n) = e {
+                        var = n.clone();
+                    }
+                    Expr::Assign {
+                        target: Box::new(e),
+                        value: Box::new(rhs),
+                    }
+                } else {
+                    if let Expr::Ident(ref n) = e {
+                        var = n.clone();
+                    }
+                    e
+                }
+            };
+            self.skip_semi();
             let condition = self.parse_expression()?;
-            self.expect(Tok::Semi)?;
-            let post = self.parse_expression()?;
-            self.expect(Tok::RBrace)?;
+            self.skip_semi();
+            let post = self.parse_post_desugar()?;
+            self.expect(Tok::RParen)?;
             let body = self.parse_brace_block()?;
             return Ok(Stmt::For {
-                var: String::new(), // C-style doesn't need var name
+                var,
                 init: Box::new(init),
                 condition: Some(Box::new(condition)),
                 post: Some(Box::new(post)),
@@ -833,6 +1075,51 @@ impl Parser {
         })
     }
 
+    /// Пост-выражение C-style for: `i++` / `i--` / `i += e` / `i -= e` →
+    /// десугарится в выражение `Assign { target, value }` (цель — переменная цикла).
+    fn parse_post_desugar(&mut self) -> PResult<Expr> {
+        let e = self.parse_expression()?;
+        let value = match self.peek() {
+            Tok::Inc => {
+                self.bump();
+                Expr::Binary {
+                    op: BinOp::Add,
+                    lhs: Box::new(e.clone()),
+                    rhs: Box::new(Expr::Int(1)),
+                }
+            }
+            Tok::Dec => {
+                self.bump();
+                Expr::Binary {
+                    op: BinOp::Sub,
+                    lhs: Box::new(e.clone()),
+                    rhs: Box::new(Expr::Int(1)),
+                }
+            }
+            Tok::PlusEq => {
+                self.bump();
+                Expr::Binary {
+                    op: BinOp::Add,
+                    lhs: Box::new(e.clone()),
+                    rhs: Box::new(self.parse_expression()?),
+                }
+            }
+            Tok::MinusEq => {
+                self.bump();
+                Expr::Binary {
+                    op: BinOp::Sub,
+                    lhs: Box::new(e.clone()),
+                    rhs: Box::new(self.parse_expression()?),
+                }
+            }
+            _ => return Ok(e),
+        };
+        Ok(Expr::Assign {
+            target: Box::new(e),
+            value: Box::new(value),
+        })
+    }
+
     /// `switch expr : label` / `switch expr { case N: label }`.
     ///
     /// Движок (compiler.cpp:5923-6002): Token.Get() == SWITCH → CompileExpression_L7;
@@ -847,13 +1134,13 @@ impl Parser {
     /// `return` / `return expr ;` (compiler.cpp:5953-5967).
     fn parse_return(&mut self) -> PResult<Stmt> {
         self.bump(); // 'return'
-        // return ; или return expr ;
+                     // return ; или return expr ;
         if self.peek() == Tok::Semi {
             self.bump();
             return Ok(Stmt::Return { value: None });
         }
         let value = self.parse_expression()?;
-        self.expect(Tok::Semi)?;
+        self.skip_semi();
         Ok(Stmt::Return { value: Some(value) })
     }
 
@@ -865,7 +1152,11 @@ impl Parser {
         self.bump(); // '#event_handler'
         let name = self.expect_ident()?;
         let (body, is_call_form) = self.parse_handler_body()?;
-        Ok(Stmt::EventHandler { name, body, is_call_form })
+        Ok(Stmt::EventHandler {
+            name,
+            body,
+            is_call_form,
+        })
     }
 
     /// `#declaration func ident(args);` / `#declaration var ident = expr;`.
@@ -882,7 +1173,7 @@ impl Parser {
                 self.bump(); // 'func'
                 let name = self.expect_ident()?;
                 let params = self.parse_typed_params()?;
-                self.expect(Tok::Semi)?;
+                self.skip_semi();
                 Ok(Stmt::ExternDecl {
                     ret: None,
                     name,
@@ -895,15 +1186,18 @@ impl Parser {
                 let name = self.expect_ident()?;
                 self.expect(Tok::Eq)?;
                 let value = self.parse_expression()?;
-                self.expect(Tok::Semi)?;
+                self.skip_semi();
                 Ok(Stmt::VarDecl {
                     ty: None,
                     name,
                     value: Some(Box::new(value)),
+                    array: None,
                 })
             }
             other => Err(self.err(format!(
-                "Expected 'func' or 'var' after #declaration, got {:?}", other))),
+                "Expected 'func' or 'var' after #declaration, got {:?}",
+                other
+            ))),
         }
     }
 
@@ -921,7 +1215,7 @@ impl Parser {
         };
         let name = self.expect_ident()?;
         let params = self.parse_typed_params()?;
-        self.expect(Tok::Semi)?;
+        self.skip_semi();
         Ok(Stmt::ExternDecl {
             ret,
             name,
@@ -991,24 +1285,72 @@ impl Parser {
     /// Типизированное локальное объявление: `int deposits = 0;` / `int points;`
     /// (21946 шт. в корпусе).
     ///
-    /// Пока один декларатор на инструкцию; `int a = 1, b = 2;` — Ч5.2.
+    /// Многосимвольные деклараторы `int a = 1, b = 2, c;` → Block[VarDecl;…];
+    /// одиночный декларатор остаётся одним VarDecl (без обёртки).
     fn parse_typed_var_decl(&mut self) -> PResult<Stmt> {
         let ty = self.bump().type_name();
-        let name = self.expect_ident()?;
-        let value = if self.peek() == Tok::Eq {
-            self.bump();
-            Some(Box::new(self.parse_expression()?))
-        } else {
-            None
-        };
+        let mut decls = Vec::new();
+        loop {
+            let name = self.expect_ident()?;
+            // Массив: `int a[8];` / `int a[8] = {1, 2, 3};` (100 файлов корпуса).
+            let mut array = None;
+            if self.peek() == Tok::LBrack {
+                self.bump();
+                let size = match self.parse_expression()? {
+                    Expr::Int(n) => n as i32,
+                    _ => {
+                        return Err(self.err(
+                            "array size must be an integer literal".into(),
+                        ))
+                    }
+                };
+                self.expect(Tok::RBrack)?;
+                array = Some(size);
+            }
+            let value = if self.peek() == Tok::Eq {
+                self.bump();
+                // Фигурный список инициализатора `= {1, 2, 3}`.
+                if self.peek() == Tok::LBrace {
+                    self.bump();
+                    let mut items = Vec::new();
+                    if self.peek() != Tok::RBrace {
+                        loop {
+                            items.push(self.parse_expression()?);
+                            if self.peek() == Tok::Comma {
+                                self.bump();
+                                continue;
+                            }
+                            break;
+                        }
+                    }
+                    self.expect(Tok::RBrace)?;
+                    Some(Box::new(Expr::Array(items)))
+                } else {
+                    Some(Box::new(self.parse_expression()?))
+                }
+            } else {
+                None
+            };
+            decls.push(Stmt::VarDecl {
+                ty: Some(ty.clone()),
+                name,
+                value,
+                array,
+            });
+            if self.peek() == Tok::Comma {
+                self.bump();
+                continue;
+            }
+            break;
+        }
         if self.peek() == Tok::Semi {
             self.bump();
         }
-        Ok(Stmt::VarDecl {
-            ty: Some(ty),
-            name,
-            value,
-        })
+        if decls.len() == 1 {
+            Ok(decls.pop().unwrap())
+        } else {
+            Ok(Stmt::Block(decls))
+        }
     }
 
     /// Разрешение неоднозначности «тип в начале инструкции»:
@@ -1033,8 +1375,16 @@ impl Parser {
     }
 
     fn parse_typed_head(&mut self) -> PResult<Stmt> {
-        let after_type = self.toks.get(self.pos + 1).map(|t| t.tok).unwrap_or(Tok::End);
-        let after_ident = self.toks.get(self.pos + 2).map(|t| t.tok).unwrap_or(Tok::End);
+        let after_type = self
+            .toks
+            .get(self.pos + 1)
+            .map(|t| t.tok)
+            .unwrap_or(Tok::End);
+        let after_ident = self
+            .toks
+            .get(self.pos + 2)
+            .map(|t| t.tok)
+            .unwrap_or(Tok::End);
         if after_type == Tok::Ident && after_ident == Tok::LParen {
             self.parse_typed_func_def()
         } else {

@@ -4,7 +4,7 @@
 //! функции, return, условные выражения.
 
 use csp_vm::parser::Parser;
-use csp_vm::vm::{Vm, Value};
+use csp_vm::vm::{Value, Vm};
 
 /// Хелпер: парсим исходник и возвращаем Vec<Stmt>.
 fn parse(src: &str) -> Vec<csp_vm::ast::Stmt> {
@@ -100,7 +100,7 @@ fn golden_bitwise_ops() {
     // assert_eq!(eval("5 & 3;"), Some(Value::Int(1))); // parser rejects
     // assert_eq!(eval("5 | 3;"), Some(Value::Int(7))); // Or token missing
     assert_eq!(eval("5 ^ 3;"), Some(Value::Int(6))); // Caret works (exponent)
-    // assert_eq!(eval("~0;"), Some(Value::Int(-1))); // Tilde token missing
+                                                     // assert_eq!(eval("~0;"), Some(Value::Int(-1))); // Tilde token missing
 }
 
 #[test]
@@ -110,4 +110,50 @@ fn golden_unary_ops() {
     assert_eq!(eval("+5;"), Some(Value::Int(5)));
     assert_eq!(eval("!0;"), Some(Value::Int(1)));
     assert_eq!(eval("!1;"), Some(Value::Int(0)));
+}
+
+// ─── Ч6: C-style for (`for (i=0; i<n; i++)`) ───────────────────────────
+
+fn exec_vals(src: &str) -> Vm {
+    let stmts = parse(src);
+    let mut vm = Vm::new();
+    vm.exec(&stmts).expect("vm error");
+    vm
+}
+
+#[test]
+fn golden_cstyle_for_basic() {
+    // for (i=0; i<5; i++) { sum = sum + i; } → sum = 0+1+2+3+4 = 10
+    let vm = exec_vals("sum = 0; for (i=0; i<5; i++) { sum = sum + i; }");
+    assert_eq!(vm.get_var("sum"), Some(Value::Int(10)));
+}
+
+#[test]
+fn golden_cstyle_for_declared_counter() {
+    // typed head: for (int i=0; i<3; i++) — счётчик виден после цикла
+    let vm = exec_vals("n = 0; for (int i=0; i<3; i++) { n = n + 1; }");
+    assert_eq!(vm.get_var("n"), Some(Value::Int(3)));
+}
+
+#[test]
+fn golden_cstyle_for_compound_post() {
+    // составной инкремент в post-части: i += 2
+    let vm = exec_vals("s = 0; for (i=0; i<10; i += 3) { s = s + i; }");
+    assert_eq!(vm.get_var("s"), Some(Value::Int(18))); // 0+3+6+9=18
+}
+
+#[test]
+fn golden_cstyle_for_nested() {
+    // вложенные C-style for: 3*4 итераций внутреннего тела
+    let vm = exec_vals(
+        "c = 0; for (i=0; i<3; i++) { for (j=0; j<4; j++) { c = c + 1; } }",
+    );
+    assert_eq!(vm.get_var("c"), Some(Value::Int(12)));
+}
+
+#[test]
+fn golden_cstyle_for_with_break() {
+    // break прерывает внешний C-style for
+    let vm = exec_vals("c = 0; for (i=0; i<100; i++) { c = c + 1; break; }");
+    assert_eq!(vm.get_var("c"), Some(Value::Int(1)));
 }

@@ -1,7 +1,7 @@
 //! Тесты tree-walking VM (vm.rs): eval_expr, exec_stmt.
 
 use csp_vm::ast::{BinOp, Expr, Stmt};
-use csp_vm::vm::{Vm, VmError, Value};
+use csp_vm::vm::{Value, Vm, VmError};
 #[test]
 fn eval_integer_literal() {
     let mut vm = Vm::new();
@@ -13,11 +13,15 @@ fn eval_variable_resolution() {
     let mut vm = Vm::new();
     vm.exec_stmt(&Stmt::VarDecl {
         ty: None,
+        array: None,
         name: "x".into(),
         value: Some(Box::new(Expr::Int(42))),
     })
     .unwrap();
-    assert_eq!(vm.eval_expr(&Expr::Ident("x".into())).unwrap(), Value::Int(42));
+    assert_eq!(
+        vm.eval_expr(&Expr::Ident("x".into())).unwrap(),
+        Value::Int(42)
+    );
 }
 
 #[test]
@@ -25,6 +29,7 @@ fn eval_assign() {
     let mut vm = Vm::new();
     vm.exec_stmt(&Stmt::VarDecl {
         ty: None,
+        array: None,
         name: "x".into(),
         value: Some(Box::new(Expr::Int(1))),
     })
@@ -34,7 +39,10 @@ fn eval_assign() {
         value: Box::new(Expr::Int(99)),
     })
     .unwrap();
-    assert_eq!(vm.eval_expr(&Expr::Ident("x".into())).unwrap(), Value::Int(99));
+    assert_eq!(
+        vm.eval_expr(&Expr::Ident("x".into())).unwrap(),
+        Value::Int(99)
+    );
 }
 
 #[test]

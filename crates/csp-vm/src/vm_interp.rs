@@ -88,7 +88,13 @@ impl VMInterp {
                     match a {
                         Value::Int(n) => self.stack.push(Value::Int(-n)),
                         Value::Float(f) => self.stack.push(Value::Float(-f)),
-                        _ => return Err(VMError::TypeMismatch { op: Op::Neg, left: Box::new(a), right: Box::new(Value::Null) }),
+                        _ => {
+                            return Err(VMError::TypeMismatch {
+                                op: Op::Neg,
+                                left: Box::new(a),
+                                right: Box::new(Value::Null),
+                            })
+                        }
                     }
                 }
                 Op::StoreGlobal => {
@@ -176,11 +182,29 @@ impl VMInterp {
             (Op::Sub, Value::Int(x), Value::Int(y)) => Value::Int(x.wrapping_sub(*y)),
             (Op::Mul, Value::Int(x), Value::Int(y)) => Value::Int(x.wrapping_mul(*y)),
             (Op::Div, Value::Int(x), Value::Int(y)) if *y != 0 => Value::Int(x / *y),
-            (Op::Div, Value::Int(_), Value::Int(y)) if *y == 0 => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            (Op::Div, Value::Int(_), Value::Int(y)) if *y == 0 => {
+                return Err(VMError::TypeMismatch {
+                    op,
+                    left: Box::new(a.clone()),
+                    right: Box::new(b.clone()),
+                })
+            }
             (Op::Mod, Value::Int(x), Value::Int(y)) if *y != 0 => Value::Int(x % *y),
-            (Op::Mod, Value::Int(_), Value::Int(y)) if *y == 0 => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            (Op::Mod, Value::Int(_), Value::Int(y)) if *y == 0 => {
+                return Err(VMError::TypeMismatch {
+                    op,
+                    left: Box::new(a.clone()),
+                    right: Box::new(b.clone()),
+                })
+            }
             (Op::Pow, Value::Int(x), Value::Int(y)) => Value::Int(x.pow(*y as u32)),
-            _ => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            _ => {
+                return Err(VMError::TypeMismatch {
+                    op,
+                    left: Box::new(a.clone()),
+                    right: Box::new(b.clone()),
+                })
+            }
         };
         Ok(result)
     }
@@ -193,7 +217,13 @@ impl VMInterp {
             (Op::Le, Value::Int(x), Value::Int(y)) => Value::Int(if x <= y { 1 } else { 0 }),
             (Op::Gt, Value::Int(x), Value::Int(y)) => Value::Int(if x > y { 1 } else { 0 }),
             (Op::Ge, Value::Int(x), Value::Int(y)) => Value::Int(if x >= y { 1 } else { 0 }),
-            _ => return Err(VMError::TypeMismatch { op, left: Box::new(a.clone()), right: Box::new(b.clone()) }),
+            _ => {
+                return Err(VMError::TypeMismatch {
+                    op,
+                    left: Box::new(a.clone()),
+                    right: Box::new(b.clone()),
+                })
+            }
         };
         Ok(result)
     }
@@ -202,8 +232,20 @@ impl VMInterp {
         let a_truthy = a.truthy();
         let b_truthy = b.truthy();
         let result = match op {
-            Op::And => if a_truthy && b_truthy { Value::Int(1) } else { Value::Int(0) },
-            Op::Or => if a_truthy || b_truthy { Value::Int(1) } else { Value::Int(0) },
+            Op::And => {
+                if a_truthy && b_truthy {
+                    Value::Int(1)
+                } else {
+                    Value::Int(0)
+                }
+            }
+            Op::Or => {
+                if a_truthy || b_truthy {
+                    Value::Int(1)
+                } else {
+                    Value::Int(0)
+                }
+            }
             _ => return Err(VMError::UnsupportedOp(op)),
         };
         Ok(result)
@@ -226,7 +268,11 @@ impl VMInterp {
 pub enum VMError {
     StackUnderflow,
     InvalidConstantIndex(usize),
-    TypeMismatch { op: Op, left: Box<Value>, right: Box<Value> },
+    TypeMismatch {
+        op: Op,
+        left: Box<Value>,
+        right: Box<Value>,
+    },
     UnsupportedOp(Op),
 }
 

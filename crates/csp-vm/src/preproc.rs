@@ -164,7 +164,8 @@ mod tests {
 
     impl TmpDir {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("csp-vm-preproc-{}-{}", tag, std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("csp-vm-preproc-{}-{}", tag, std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -232,7 +233,12 @@ mod tests {
         let toks = tokenize(&String::from_utf8_lossy(&bytes));
         let out = expand_includes(toks, &roots).unwrap();
         // Идентификатор v встречается РОВНО ОДИН раз (дедупликация).
-        assert_eq!(out.iter().filter(|t| t.tok == Tok::Ident && t.data == "v").count(), 1);
+        assert_eq!(
+            out.iter()
+                .filter(|t| t.tok == Tok::Ident && t.data == "v")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -263,6 +269,11 @@ mod tests {
         let bytes = std::fs::read(tmp.0.join("Program/a.c")).unwrap();
         let toks = tokenize(&String::from_utf8_lossy(&bytes));
         let out = expand_includes(toks, &roots).unwrap();
-        assert_eq!(out.iter().filter(|t| t.tok == Tok::Ident && t.data == "z").count(), 2);
+        assert_eq!(
+            out.iter()
+                .filter(|t| t.tok == Tok::Ident && t.data == "z")
+                .count(),
+            2
+        );
     }
 }

@@ -13,7 +13,9 @@ pub struct ExprCompiler {
 
 impl ExprCompiler {
     pub fn new() -> Self {
-        Self { emitter: Emitter::new() }
+        Self {
+            emitter: Emitter::new(),
+        }
     }
 
     /// Скомпилировать выражение в инструкции.
@@ -31,7 +33,12 @@ impl ExprCompiler {
             Expr::Ident(name) => {
                 // LoadGlobal (упрощённо; Ч7.3 full: resolve local vs global)
                 let name_idx = self.emitter.emit_push_const(Value::Str(name.clone()));
-                self.emitter.emit(Instruction::with_operands(Op::LoadGlobal, name_idx as u8, 0, 0));
+                self.emitter.emit(Instruction::with_operands(
+                    Op::LoadGlobal,
+                    name_idx as u8,
+                    0,
+                    0,
+                ));
             }
             Expr::Binary { op, lhs, rhs } => {
                 self.compile_expr(lhs);
@@ -41,6 +48,18 @@ impl ExprCompiler {
             Expr::Unary { op, operand } => {
                 self.compile_expr(operand);
                 self.emit_unop(*op);
+            }
+            Expr::Assign { target, value } => {
+                // Выражение-присваивание (десугар C-style for: `i++` → Assign).
+                self.compile_expr(value);
+                match &**target {
+                    Expr::Ident(name) => {
+                        let name_idx = self.emitter.emit_push_const(Value::Str(name.clone()));
+                        self.emitter
+                            .emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+                    }
+                    _ => panic!("codegen: Assign with non-ident target"),
+                }
             }
             _ => {
                 // NotImplemented: Addr, Index, Member, Call
@@ -92,12 +111,15 @@ impl ExprCompiler {
 /// Компилятор statements (полная функция или блок).
 pub struct StmtCompiler {
     emitter: Emitter,
-    loop_depth: usize,  // для safety guard (10000 iterations)
+    loop_depth: usize, // для safety guard (10000 iterations)
 }
 
 impl StmtCompiler {
     pub fn new() -> Self {
-        Self { emitter: Emitter::new(), loop_depth: 0 }
+        Self {
+            emitter: Emitter::new(),
+            loop_depth: 0,
+        }
     }
 
     /// Скомпилировать список инструкций.
@@ -113,23 +135,48 @@ impl StmtCompiler {
             Stmt::Empty => {} // skip
             Stmt::Expr(expr) => self.compile_expr_stmt(expr),
             Stmt::Assign { target, value } => self.compile_assign_stmt(target, value),
-            Stmt::If { cond, then_branch, else_branch, has_else } => {
-                self.compile_if_stmt(cond, then_branch, if *has_else { Some(else_branch) } else { None })
-            }
+            Stmt::If {
+                cond,
+                then_branch,
+                else_branch,
+                has_else,
+            } => self.compile_if_stmt(
+                cond,
+                then_branch,
+                if *has_else { Some(else_branch) } else { None },
+            ),
             Stmt::While { cond, body } => self.compile_while_stmt(cond, body),
-            Stmt::For { var, init, condition, post, body } => {
-                self.compile_for_stmt(var, init, condition, post, body)
-            }
+            Stmt::For {
+                var,
+                init,
+                condition,
+                post,
+                body,
+            } => self.compile_for_stmt(var, init, condition, post, body),
             // TODO Ч7.3: complex statements
             Stmt::AssignAddr { .. } => unimplemented!("AssignAddr"),
             Stmt::Switch { .. } => unimplemented!("Switch"),
-            Stmt::VarDecl { value: Some(init), name, .. } => {
+            Stmt::VarDecl {
+                value: Some(init),
+                name,
+                ..
+            } => {
                 // var x = expr; → compile expr and assign
                 self.compile_expr_stmt(init);
                 let name_idx = self.emitter.emit_push_const(Value::Str(name.clone()));
-                self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+                self.emitter.emit(Instruction::with_operands(
+                    Op::StoreGlobal,
+                    name_idx as u8,
+                    0,
+                    0,
+                ));
             }
             Stmt::VarDecl { value: None, .. } => {} // var x; — no init, skip
+            Stmt::Block(stmts) => {
+                for s in stmts {
+                    self.compile_stmt(s);
+                }
+            }
             Stmt::Case { .. } => unimplemented!("Case"),
             Stmt::Break => unimplemented!("Break"),
             Stmt::Continue => unimplemented!("Continue"),
@@ -154,7 +201,12 @@ impl StmtCompiler {
         self.compile_expr_stmt(value);
         if let Expr::Ident(name) = &**target {
             let name_idx = self.emitter.emit_push_const(Value::Str(name.clone()));
-            self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+            self.emitter.emit(Instruction::with_operands(
+                Op::StoreGlobal,
+                name_idx as u8,
+                0,
+                0,
+            ));
         }
     }
 
@@ -206,14 +258,22 @@ impl StmtCompiler {
         self.compile_stmts(body);
 
         // Emit unconditional jump back to start
-        self.emitter.emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
+        self.emitter
+            .emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
 
         // Patch jump_exit to point here (end of loop)
         let end_ip = self.emitter.current_ip();
         self.emitter.patch_jump(jump_exit_idx, end_ip);
     }
 
-    fn compile_for_stmt(&mut self, var: &str, init: &Expr, condition: &Option<Box<Expr>>, post: &Option<Box<Expr>>, body: &[Stmt]) {
+    fn compile_for_stmt(
+        &mut self,
+        var: &str,
+        init: &Expr,
+        condition: &Option<Box<Expr>>,
+        post: &Option<Box<Expr>>,
+        body: &[Stmt],
+    ) {
         // Safety guard: 10000 iterations max
         if self.loop_depth > 0 {
             panic!("codegen: nested loops not supported yet (Ч7.2)");
@@ -245,7 +305,12 @@ impl StmtCompiler {
         };
 
         let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
-        self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+        self.emitter.emit(Instruction::with_operands(
+            Op::StoreGlobal,
+            name_idx as u8,
+            0,
+            0,
+        ));
 
         let start_ip = self.emitter.current_ip();
 
@@ -256,7 +321,12 @@ impl StmtCompiler {
         } else {
             // Simplified: load variable for truthy check
             let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
-            self.emitter.emit(Instruction::with_operands(Op::LoadGlobal, name_idx as u8, 0, 0));
+            self.emitter.emit(Instruction::with_operands(
+                Op::LoadGlobal,
+                name_idx as u8,
+                0,
+                0,
+            ));
         }
 
         // JumpIfFalse to end
@@ -272,14 +342,26 @@ impl StmtCompiler {
         } else {
             // Simplified: i++ (load var, push 1, add, store back)
             let name_idx = self.emitter.emit_push_const(Value::Str(var_name.clone()));
-            self.emitter.emit(Instruction::with_operands(Op::LoadGlobal, name_idx as u8, 0, 0));
+            self.emitter.emit(Instruction::with_operands(
+                Op::LoadGlobal,
+                name_idx as u8,
+                0,
+                0,
+            ));
             let one_idx = self.emitter.emit_push_const(Value::Int(1));
-            self.emitter.emit(Instruction::with_operands(Op::Add, one_idx as u8, 0, 0));
-            self.emitter.emit(Instruction::with_operands(Op::StoreGlobal, name_idx as u8, 0, 0));
+            self.emitter
+                .emit(Instruction::with_operands(Op::Add, one_idx as u8, 0, 0));
+            self.emitter.emit(Instruction::with_operands(
+                Op::StoreGlobal,
+                name_idx as u8,
+                0,
+                0,
+            ));
         }
 
         // Jump back to start
-        self.emitter.emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
+        self.emitter
+            .emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
 
         // Patch jump_exit to here (end of loop)
         let end_ip = self.emitter.current_ip();

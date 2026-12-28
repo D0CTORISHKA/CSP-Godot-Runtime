@@ -2,15 +2,14 @@
 //!
 //! Проверяет, что парсер принимает все формы инструкций и возвращает корректный AST.
 
-
-use csp_vm::parser::Parser;
 use csp_vm::ast::Stmt;
+use csp_vm::parser::Parser;
 
 #[test]
 fn test_if_statement() {
     let source = "if x > 0 { x = 1; }";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -23,7 +22,7 @@ fn test_if_statement() {
 fn test_while_statement() {
     let source = "while x < 10 { x = x + 1; }";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -36,7 +35,7 @@ fn test_while_statement() {
 fn test_for_statement() {
     let source = "for i = 0 { i = i + 1; }";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -49,7 +48,7 @@ fn test_for_statement() {
 fn test_switch_statement() {
     let source = "switch x { case 0: break; case 1: break; }";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -62,7 +61,7 @@ fn test_switch_statement() {
 fn test_return_statement() {
     let source = "return 42;";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -75,7 +74,7 @@ fn test_return_statement() {
 fn test_event_handler() {
     let source = "#event_handler on_click { x = 1; }";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -88,7 +87,7 @@ fn test_event_handler() {
 fn test_declaration_var() {
     let source = "#declaration var x = 5;";
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     assert_eq!(stmts.len(), 1);
     match &stmts[0] {
@@ -109,7 +108,7 @@ fn test_mixed_program() {
         return x;
     "#;
     let mut parser = Parser::new(source);
-    
+
     let stmts = parser.parse_program().unwrap();
     // Минимум 3 инструкции: VarDecl, If, Return
     assert!(stmts.len() >= 3);

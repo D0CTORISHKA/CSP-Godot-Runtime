@@ -80,7 +80,10 @@ fn lex_all_game_scripts() {
             if matches!(t.tok, Tok::Include | Tok::Libriary | Tok::File) {
                 include_count += 1;
                 if t.data.is_empty() {
-                    bad.push((path.clone(), format!("пустая директива на строке {}", t.line)));
+                    bad.push((
+                        path.clone(),
+                        format!("пустая директива на строке {}", t.line),
+                    ));
                     break;
                 }
             }
@@ -102,5 +105,9 @@ fn lex_all_game_scripts() {
         &bad[..bad.len().min(10)]
     );
     // Sanity: корпус не меньше известного инвентаря (P0.7: 1389 файлов).
-    assert!(files.len() >= 1000, "слишком мало .c файлов: {}", files.len());
+    assert!(
+        files.len() >= 1000,
+        "слишком мало .c файлов: {}",
+        files.len()
+    );
 }

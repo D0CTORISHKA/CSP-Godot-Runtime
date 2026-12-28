@@ -12,13 +12,11 @@ use std::path::Path;
 /// Возвращает количество токенов после preproc.
 fn smoke_pipeline(path: &Path, roots: &Roots) -> Result<usize, String> {
     // 1. tokenize
-    let src = std::fs::read_to_string(path)
-        .map_err(|e| format!("read: {e}"))?;
+    let src = std::fs::read_to_string(path).map_err(|e| format!("read: {e}"))?;
     let tokens = tokenize(&src);
 
     // 2. preproc: expand #include
-    let expanded = expand_includes(tokens, roots)
-        .map_err(|e| format!("preproc: {e}"))?;
+    let expanded = expand_includes(tokens, roots).map_err(|e| format!("preproc: {e}"))?;
 
     // 3. parser: parse (проверяем что не паникует; Err — ок для неполного parser'а)
     let src_str = src.as_str();

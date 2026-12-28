@@ -152,16 +152,10 @@ pub enum Expr {
     /// ВАЖНО: после `]` может идти цепочка атрибутов (`arr[i].attr`) —
     /// тогда base индекса «сдвигает» AP (MOVEAP_BXINDEX), но ДВОЙНАЯ
     /// индексация `arr[i][j]` ошибочна (цикл ADVANCE_AP идёт только по DOT).
-    Index {
-        base: Box<Expr>,
-        index: Box<Expr>,
-    },
+    Index { base: Box<Expr>, index: Box<Expr> },
     /// `obj.attr` — доступ к атрибуту по имени (_ADVANCE_AP + ACCESS_WORD_CODE).
     /// Имя уже lower-case (движок делает Token.LowCase()).
-    Member {
-        base: Box<Expr>,
-        name: String,
-    },
+    Member { base: Box<Expr>, name: String },
     /// `obj.(var)` — динамический доступ к атрибуту: имя атрибута = ЗНАЧЕНИЕ
     /// переменной `var` (строка). Движок: ADVANCE_AP + VARIABLE (expression.cpp:1599-1606).
     /// Отличается от Member тем, что резолвится в рантайме (значение var),
@@ -173,10 +167,7 @@ pub enum Expr {
     },
     /// Вызов функции `f(args...)`. Имя функции резолвится в Ч5/Ч6
     /// (FuncTab.FindFunc; порядок — см. уровень модуля).
-    Call {
-        name: String,
-        args: Vec<Expr>,
-    },
+    Call { name: String, args: Vec<Expr> },
     /// Динамический вызов `call strvar(args...)` (expression.cpp:1328-1371):
     /// движок требует, чтобы `strvar` резолвилcя в VAR_STRING-переменную
     /// (семантическая проверка — Ч5/Ч6). args парсятся той же грамматикой.
@@ -192,10 +183,14 @@ pub enum Expr {
         rhs: Box<Expr>,
     },
     /// Унарная операция (L5). UnOp::Plus — NO-OP в байткоде движка.
-    Unary {
-        op: UnOp,
-        operand: Box<Expr>,
-    },
+    Unary { op: UnOp, operand: Box<Expr> },
+    /// Присваивание-выражение `target = value` — десугар C-style for
+    /// (`i++`/`i += n` в post-части, `i=0` в init). Возвращает значение.
+    Assign { target: Box<Expr>, value: Box<Expr> },
+    /// Фигурный список `{e1, e2, ...}` — инициализатор массива
+    /// `int a[3] = {1, 2, 3};`. Грамматика парсится здесь; lowering в
+    /// буферы V7 — Ч7.3.
+    Array(Vec<Expr>),
 }
 
 /// AST инструкции языка скриптов Storm Engine (P2.4 / Ч5).
@@ -243,19 +238,13 @@ pub enum Stmt {
     Expr(Expr),
     /// Присваивание по адресу `&var = expr` / `&var[expr] = expr`
     /// (compiler.cpp:5383).
-    AssignAddr {
-        addr: AddrOf,
-        value: Box<Expr>,
-    },
+    AssignAddr { addr: AddrOf, value: Box<Expr> },
     /// Присваивание в lvalue-путь: `x = e`, `pchar.x = e`, `a[0] = e`,
     /// `str = e` (compiler.cpp:5354-5381: движок после выражения-инструкции
     /// видит OP_EQUAL и компилирует SET/SET_STRING по форме target).
     /// Движок разрешает lvalue только VAR/LOCAL_VARIABLE/STRING_VAR/VARIABLE —
     /// валидация формы target на этапе кодогенерации (Ч6).
-    Assign {
-        target: Box<Expr>,
-        value: Box<Expr>,
-    },
+    Assign { target: Box<Expr>, value: Box<Expr> },
     /// `if expr` / `if expr then` / `if expr then { ... }` /
     /// `if expr then <instr>` (compiler.cpp:5413).
     If {
@@ -266,10 +255,7 @@ pub enum Stmt {
     },
     /// `while expr` / `while expr do` / `while expr do { ... }`
     /// (compiler.cpp:5576).
-    While {
-        cond: Expr,
-        body: Vec<Stmt>,
-    },
+    While { cond: Expr, body: Vec<Stmt> },
     /// `for ident = expr { ... }` (compiler.cpp:5788) или
     /// C-style `for (init; cond; incr) { ... }`
     For {
@@ -287,13 +273,9 @@ pub enum Stmt {
         body: Vec<Stmt>,
     },
     /// `return` / `return expr ;` (compiler.cpp:5953).
-    Return {
-        value: Option<Expr>,
-    },
+    Return { value: Option<Expr> },
     /// `:label ;` — метка (compiler.cpp:5348).
-    Label {
-        name: String,
-    },
+    Label { name: String },
     /// `#event_handler ident { ... }` / `#event_handler ident : label`
     /// (compiler.cpp:6035).
     EventHandler {
@@ -343,6 +325,9 @@ pub enum Stmt {
         name: String,
         /// Инициализатор; None для `int points;` (без инициализации).
         value: Option<Box<Expr>>,
+        /// Размер массива в объявлении `int a[8];` / `int a[8] = {...};`
+        /// (Корпус: 100 файлов). None — скаляр.
+        array: Option<i32>,
     },
     /// Ветка switch: `case <expr>:` … до `break;` (или следующего case/}/End).
     ///
@@ -361,6 +346,9 @@ pub enum Stmt {
     Break,
     /// `continue;` — следующий виток цикла (Tok::Continue в лексере).
     Continue,
+    /// Последовательность инструкций (для многосимвольных деклараторов
+    /// `int a, b = 1, c;` — одна инструкция даёт несколько VarDecl).
+    Block(Vec<Stmt>),
 }
 
 #[cfg(test)]

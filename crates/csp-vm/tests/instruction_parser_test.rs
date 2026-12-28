@@ -115,7 +115,12 @@ fn test_if_brace() {
         Res::Parsed(stmts) => {
             assert_eq!(stmts.len(), 1);
             match &stmts[0] {
-                ast::Stmt::If { cond: _, then_branch, has_else, .. } => {
+                ast::Stmt::If {
+                    cond: _,
+                    then_branch,
+                    has_else,
+                    ..
+                } => {
                     assert!(!has_else);
                     assert_eq!(then_branch.len(), 2);
                 }
@@ -243,7 +248,13 @@ fn test_for_loop() {
         Res::Parsed(stmts) => {
             assert_eq!(stmts.len(), 1);
             match &stmts[0] {
-                ast::Stmt::For { var, init: _, condition, post, body } => {
+                ast::Stmt::For {
+                    var,
+                    init: _,
+                    condition,
+                    post,
+                    body,
+                } => {
                     assert_eq!(var, "i");
                     // Storm Engine simple for: condition=None, post=None
                     // (C-style for(init; cond; post) would have Some)
@@ -331,7 +342,11 @@ fn test_event_handler_brace() {
         Res::Parsed(stmts) => {
             assert_eq!(stmts.len(), 1);
             match &stmts[0] {
-                ast::Stmt::EventHandler { name, body, is_call_form } => {
+                ast::Stmt::EventHandler {
+                    name,
+                    body,
+                    is_call_form,
+                } => {
                     assert_eq!(name, "on_start");
                     assert_eq!(body.len(), 2);
                     assert!(!is_call_form);
@@ -350,7 +365,11 @@ fn test_event_handler_label() {
         Res::Parsed(stmts) => {
             assert_eq!(stmts.len(), 1);
             match &stmts[0] {
-                ast::Stmt::EventHandler { name, body, is_call_form } => {
+                ast::Stmt::EventHandler {
+                    name,
+                    body,
+                    is_call_form,
+                } => {
                     assert_eq!(name, "on_start");
                     assert_eq!(body.len(), 1);
                     assert!(is_call_form);
@@ -426,10 +445,12 @@ fn test_error_unclosed_brace() {
 }
 
 #[test]
-fn test_error_assign_no_semi() {
+fn test_lenient_assign_no_semi() {
+    // Толерантный skip_semi (parser.rs:169-176): отсутствие `;` перед EOF
+    // не фатально — как у движка, следующий токен начинает новую инструкцию.
     match parse_program("&x = 1") {
-        Res::Err(_) => {} // ожидаем ошибку
-        Res::Parsed(_) => panic!("expected error for missing semicolon"),
+        Res::Parsed(_) => {} // принимаем (толерantly, как CompileBlock)
+        Res::Err(_) => panic!("missing ';' should be non-fatal (engine-like leniency)"),
     }
 }
 

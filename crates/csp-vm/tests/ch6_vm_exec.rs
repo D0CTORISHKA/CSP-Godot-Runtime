@@ -3,7 +3,7 @@
 //! Проверяем что VM корректно исполняет if/while/for/switch/return.
 
 use csp_vm::parser::Parser;
-use csp_vm::vm::{Vm, Value};
+use csp_vm::vm::{Value, Vm};
 
 /// Хелпер: парсим исходник и исполняем.
 fn exec(src: &str) -> Result<Value, String> {

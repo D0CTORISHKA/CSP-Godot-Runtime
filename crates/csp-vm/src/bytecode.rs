@@ -93,11 +93,21 @@ pub struct Instruction {
 
 impl Instruction {
     pub fn new(op: Op) -> Self {
-        Self { op, operand0: 0, operand1: 0, operand2: 0 }
+        Self {
+            op,
+            operand0: 0,
+            operand1: 0,
+            operand2: 0,
+        }
     }
 
     pub fn with_operands(op: Op, o0: u8, o1: u8, o2: u8) -> Self {
-        Self { op, operand0: o0, operand1: o1, operand2: o2 }
+        Self {
+            op,
+            operand0: o0,
+            operand1: o1,
+            operand2: o2,
+        }
     }
 }
 
@@ -151,7 +161,12 @@ impl Emitter {
 
     /// Emit JumpIfFalse.
     pub fn emit_jump_if_false(&mut self, target: usize) -> usize {
-        self.emit(Instruction::with_operands(Op::JumpIfFalse, target as u8, 0, 0))
+        self.emit(Instruction::with_operands(
+            Op::JumpIfFalse,
+            target as u8,
+            0,
+            0,
+        ))
     }
 
     /// Emit Jump.

@@ -105,7 +105,10 @@ impl Frame {
 
     /// Получить значение переменной (locals → globals).
     pub fn get(&self, name: &str) -> Option<Value> {
-        self.locals.get(name).cloned().or_else(|| self.globals.get(name).cloned())
+        self.locals
+            .get(name)
+            .cloned()
+            .or_else(|| self.globals.get(name).cloned())
     }
 
     /// Установить значение переменной (locals, если есть, иначе globals).
@@ -151,6 +154,11 @@ impl Vm {
         }
     }
 
+    /// Публичный доступ к переменной (для тестов и хост-кода).
+    pub fn get_var(&self, name: &str) -> Option<Value> {
+        self.frame.get(name)
+    }
+
     /// Выполнить список инструкций (тело функции).
     /// Останавливается на Break/Continue (управляется циклом-владельцем).
     pub fn exec(&mut self, stmts: &[Stmt]) -> Result<Value, VmError> {
@@ -174,7 +182,12 @@ impl Vm {
                 self.assign(target, val)?;
                 Ok(Value::Null)
             }
-            Stmt::If { cond, then_branch, else_branch, has_else } => {
+            Stmt::If {
+                cond,
+                then_branch,
+                else_branch,
+                has_else,
+            } => {
                 let c = self.eval_expr(cond)?;
                 if c.truthy() {
                     self.exec(then_branch)
@@ -193,14 +206,26 @@ impl Vm {
                     }
                     last = self.exec(body)?;
                     match self.control {
-                        ControlFlow::Break => { self.control = ControlFlow::Normal; break; }
-                        ControlFlow::Continue => { self.control = ControlFlow::Normal; continue; }
+                        ControlFlow::Break => {
+                            self.control = ControlFlow::Normal;
+                            break;
+                        }
+                        ControlFlow::Continue => {
+                            self.control = ControlFlow::Normal;
+                            continue;
+                        }
                         ControlFlow::Normal => {}
                     }
                 }
                 Ok(last)
             }
-            Stmt::For { var, init, condition, post, body } => {
+            Stmt::For {
+                var,
+                init,
+                condition,
+                post,
+                body,
+            } => {
                 let init_val = self.eval_expr(init)?;
                 if !var.is_empty() {
                     self.frame.declare_local(var, init_val);
@@ -231,8 +256,13 @@ impl Vm {
                     last = self.exec(body)?;
                     // Обработка break/continue из тела цикла.
                     match self.control {
-                        ControlFlow::Break => { self.control = ControlFlow::Normal; break; }
-                        ControlFlow::Continue => { self.control = ControlFlow::Normal; }
+                        ControlFlow::Break => {
+                            self.control = ControlFlow::Normal;
+                            break;
+                        }
+                        ControlFlow::Continue => {
+                            self.control = ControlFlow::Normal;
+                        }
                         ControlFlow::Normal => {}
                     }
                     iteration_count += 1;
@@ -273,7 +303,12 @@ impl Vm {
                 let subj = self.eval_expr(subject)?;
                 // Найти первый Case, совпадающий по subject; исполнить его тело.
                 for case_stmt in body {
-                    if let Stmt::Case { value, body: case_body, .. } = case_stmt {
+                    if let Stmt::Case {
+                        value,
+                        body: case_body,
+                        ..
+                    } = case_stmt
+                    {
                         let case_val = self.eval_expr(value)?;
                         if self.value_eq(&subj, &case_val) {
                             return self.exec(case_body);
@@ -291,9 +326,12 @@ impl Vm {
                 Ok(Value::Null)
             }
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
-            Stmt::FuncDef { name, params, body, .. } => {
+            Stmt::FuncDef {
+                name, params, body, ..
+            } => {
                 // Сохранить функцию в func_table.
-                self.func_table.insert(name.clone(), (params.clone(), body.clone()));
+                self.func_table
+                    .insert(name.clone(), (params.clone(), body.clone()));
                 Ok(Value::Null)
             }
             Stmt::VarDecl { name, value, .. } => {
@@ -308,6 +346,12 @@ impl Vm {
             Stmt::AssignAddr { addr, value } => {
                 let val = self.eval_expr(value)?;
                 self.assign_addr(addr, val)?;
+                Ok(Value::Null)
+            }
+            Stmt::Block(stmts) => {
+                for s in stmts {
+                    self.exec_stmt(s)?;
+                }
                 Ok(Value::Null)
             }
         }
@@ -366,16 +410,18 @@ impl Vm {
             Expr::Int(n) => Ok(Value::Int(*n)),
             Expr::Float(f) => Ok(Value::Float(*f)),
             Expr::Str(s) => Ok(Value::Str(s.clone())),
-            Expr::Ident(name) => {
-                self.frame.get(name).ok_or_else(|| VmError::UnknownVariable(name.clone()))
-            }
+            Expr::Ident(name) => self
+                .frame
+                .get(name)
+                .ok_or_else(|| VmError::UnknownVariable(name.clone())),
             Expr::Call { name, args } => self.call_function(name, args),
             Expr::Binary { op, lhs, rhs } => self.eval_binary(*op, lhs, rhs),
             Expr::Unary { op, operand } => self.eval_unary(*op, operand),
             Expr::Addr(addr) => {
                 // &var — адрес переменной. В VM нет указателей,
                 // но если используется, можно вернуть само значение.
-                self.frame.get(&addr.var)
+                self.frame
+                    .get(&addr.var)
                     .ok_or_else(|| VmError::UnknownVariable(addr.var.clone()))
             }
             Expr::Index { base, index } => {
@@ -395,12 +441,33 @@ impl Vm {
                     None => Ok(Value::Null),
                 }
             }
-            Expr::Member { .. } => Err(VmError::NotImplemented("object member access (Ч6: object system)")),
-            Expr::MemberDyn { .. } => Err(VmError::NotImplemented("object dynamic member access (Ч6: object system)")),
+            Expr::Assign { target, value } => {
+                // Присваивание как выражение: нужно для десугара C-style for
+                // (`for (i=0; ...)` → init = Assign, `i++` → post = Assign).
+                let val = self.eval_expr(value)?;
+                match &**target {
+                    Expr::Ident(name) => {
+                        self.frame.set(name.as_str(), val.clone());
+                        Ok(val)
+                    }
+                    _ => Err(VmError::NotImplemented(
+                        "Expr::Assign: only Ident targets in VM",
+                    )),
+                }
+            }
+            Expr::Member { .. } => Err(VmError::NotImplemented(
+                "object member access (Ч6: object system)",
+            )),
+            Expr::MemberDyn { .. } => Err(VmError::NotImplemented(
+                "object dynamic member access (Ч6: object system)",
+            )),
             Expr::DynCall { target, args } => {
                 // Динамический вызов: интерпретируем target как имя функции.
                 self.call_function(target, args)
             }
+            Expr::Array(_) => Err(VmError::NotImplemented(
+                "array literal (Ч6: object system)",
+            )),
         }
     }
 
@@ -566,9 +633,7 @@ impl Vm {
             }
             (Value::Float(base), Value::Float(exp)) => Ok(Value::Float(base.powf(exp))),
             (Value::Int(base), Value::Float(exp)) => Ok(Value::Float((base as f32).powf(exp))),
-            (Value::Float(base), Value::Int(exp)) => {
-                Ok(Value::Float(base.powf(exp as f32)))
-            }
+            (Value::Float(base), Value::Int(exp)) => Ok(Value::Float(base.powf(exp as f32))),
             _ => Err(VmError::TypeMismatch("pow requires numeric".to_string())),
         }
     }
@@ -594,20 +659,29 @@ impl Vm {
             UnOp::Minus => match val {
                 Value::Int(n) => Ok(Value::Int(n.wrapping_neg())),
                 Value::Float(f) => Ok(Value::Float(-f)),
-                _ => Err(VmError::TypeMismatch("unary minus requires numeric".to_string())),
+                _ => Err(VmError::TypeMismatch(
+                    "unary minus requires numeric".to_string(),
+                )),
             },
             UnOp::Not => Ok(Value::Int(!val.truthy() as i32)),
         }
     }
 
     /// Зарегистрировать функцию в func_table.
-    pub fn register_func(&mut self, name: String, params: Vec<(Option<String>, String)>, body: Vec<Stmt>) {
+    pub fn register_func(
+        &mut self,
+        name: String,
+        params: Vec<(Option<String>, String)>,
+        body: Vec<Stmt>,
+    ) {
         self.func_table.insert(name, (params, body));
     }
 
     fn call_function(&mut self, name: &str, args: &[Expr]) -> Result<Value, VmError> {
         // Найти функцию в func_table и скопировать.
-        let (params, body) = self.func_table.get(name)
+        let (params, body) = self
+            .func_table
+            .get(name)
             .cloned()
             .ok_or_else(|| VmError::UnknownVariable(name.into()))?;
 
@@ -634,4 +708,3 @@ impl Default for Vm {
         Self::new()
     }
 }
-

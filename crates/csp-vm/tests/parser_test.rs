@@ -45,7 +45,11 @@ fn is_leftover(src: &str) -> bool {
 fn ok(src: &str) -> ast::Expr {
     match parse(src) {
         Res::Parsed(e) => e,
-        other => panic!("{:?} => не разобрано начисто: {:?}", src, std::mem::discriminant(&other)),
+        other => panic!(
+            "{:?} => не разобрано начисто: {:?}",
+            src,
+            std::mem::discriminant(&other)
+        ),
     }
 }
 
@@ -57,7 +61,9 @@ fn ok(src: &str) -> ast::Expr {
 fn expr_01_arith_precedence() {
     // 1 + 2 * 3^2 == 5 → ((1 + (2 * (3^2))) == 5): приоритеты L0..L4.
     let e = ok("1 + 2 * 3^2 == 5");
-    let ast::Expr::Binary { op, .. } = &e else { panic!("ожидался Binary, получено {e:?}") };
+    let ast::Expr::Binary { op, .. } = &e else {
+        panic!("ожидался Binary, получено {e:?}")
+    };
     assert_eq!(*op, ast::BinOp::Eq);
 }
 
@@ -65,9 +71,17 @@ fn expr_01_arith_precedence() {
 fn expr_02_logical_and_or_left_assoc() {
     // a && b || c → (a && b) || c: L0 — левоассоциативный цикл одного уровня.
     let e = ok("a && b || c");
-    let ast::Expr::Binary { op, lhs, rhs } = &e else { panic!("{e:?}") };
+    let ast::Expr::Binary { op, lhs, rhs } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(*op, ast::BinOp::Or);
-    assert!(matches!(**lhs, ast::Expr::Binary { op: ast::BinOp::And, .. }));
+    assert!(matches!(
+        **lhs,
+        ast::Expr::Binary {
+            op: ast::BinOp::And,
+            ..
+        }
+    ));
     assert!(matches!(**rhs, ast::Expr::Ident(_)));
 }
 
@@ -93,7 +107,9 @@ fn expr_04_nested_call_arg_is_full_expr() {
     // Аргумент вызова — ПОЛНОЕ выражение (движок: CompileExpression на каждый
     // аргумент): вложенный вызов и арифметика внутри аргументов.
     let e = ok("outer(inner(1, 2), 3 + 4 * 5)");
-    let ast::Expr::Call { name, args } = &e else { panic!("{e:?}") };
+    let ast::Expr::Call { name, args } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(name, "outer");
     assert_eq!(args.len(), 2);
     assert!(matches!(args[0], ast::Expr::Call { .. }));
@@ -104,9 +120,13 @@ fn expr_04_nested_call_arg_is_full_expr() {
 fn expr_05_member_chain() {
     // obj.a.b — цепочка MEMBER по точкам (lower-case: лексер нормализовал).
     let e = ok("obj.a.b");
-    let ast::Expr::Member { base, name } = &e else { panic!("{e:?}") };
+    let ast::Expr::Member { base, name } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(name, "b");
-    let ast::Expr::Member { base: b2, name } = base.as_ref() else { panic!("{base:?}") };
+    let ast::Expr::Member { base: b2, name } = base.as_ref() else {
+        panic!("{base:?}")
+    };
     assert_eq!(name, "a");
     assert!(matches!(**b2, ast::Expr::Ident(_)));
 }
@@ -115,9 +135,13 @@ fn expr_05_member_chain() {
 fn expr_06_member_dyn_alternates_with_word() {
     // obj.(v).word — чередование .(var) и .word (зеркало ADVANCE_AP).
     let e = ok("obj.(key).field");
-    let ast::Expr::Member { base, name } = &e else { panic!("{e:?}") };
+    let ast::Expr::Member { base, name } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(name, "field");
-    let ast::Expr::MemberDyn { base: b2, name: k } = base.as_ref() else { panic!("{base:?}") };
+    let ast::Expr::MemberDyn { base: b2, name: k } = base.as_ref() else {
+        panic!("{base:?}")
+    };
     assert_eq!(k, "key");
     assert!(matches!(**b2, ast::Expr::Ident(_)));
 }
@@ -126,12 +150,16 @@ fn expr_06_member_dyn_alternates_with_word() {
 fn expr_07_addr_of_and_index() {
     // &var — Addr без индекса; &var[e] — Addr с индексом.
     let e = ok("&count");
-    let ast::Expr::Addr(a) = &e else { panic!("{e:?}") };
+    let ast::Expr::Addr(a) = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(a.var, "count");
     assert!(a.index.is_none());
 
     let e = ok("&arr[3]");
-    let ast::Expr::Addr(a) = &e else { panic!("{e:?}") };
+    let ast::Expr::Addr(a) = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(a.var, "arr");
     assert!(a.index.is_some());
 }
@@ -140,27 +168,51 @@ fn expr_07_addr_of_and_index() {
 fn expr_08_unary_minus_and_not() {
     // Унарные - и ! префиксны; движок эмитит только SMINUS и BOOL_NEG,
     // унарный + — NO-OP (узел сохраняется в AST, кодген Фаза-3 опустит).
-    assert!(matches!(ok("-x"), ast::Expr::Unary { op: ast::UnOp::Minus, .. }));
-    assert!(matches!(ok("!x"), ast::Expr::Unary { op: ast::UnOp::Not, .. }));
+    assert!(matches!(
+        ok("-x"),
+        ast::Expr::Unary {
+            op: ast::UnOp::Minus,
+            ..
+        }
+    ));
+    assert!(matches!(
+        ok("!x"),
+        ast::Expr::Unary {
+            op: ast::UnOp::Not,
+            ..
+        }
+    ));
     // +x тоже парсится (узел Plus), это не ошибка.
-    assert!(matches!(ok("+x"), ast::Expr::Unary { op: ast::UnOp::Plus, .. }));
+    assert!(matches!(
+        ok("+x"),
+        ast::Expr::Unary {
+            op: ast::UnOp::Plus,
+            ..
+        }
+    ));
 }
 
 #[test]
 fn expr_09_index_of_array_expression() {
     // Индекс массива — грамматика L2: a[b], a[b + 1], вложенный индекс.
     let e = ok("arr[b]");
-    let ast::Expr::Index { base, index } = &e else { panic!("{e:?}") };
+    let ast::Expr::Index { base, index } = &e else {
+        panic!("{e:?}")
+    };
     assert!(matches!(**base, ast::Expr::Ident(_)));
     assert!(matches!(**index, ast::Expr::Ident(_)));
 
     let e = ok("arr[b + 1]");
-    let ast::Expr::Index { index, .. } = &e else { panic!("{e:?}") };
+    let ast::Expr::Index { index, .. } = &e else {
+        panic!("{e:?}")
+    };
     assert!(matches!(**index, ast::Expr::Binary { .. }));
 
     // Вложенный индекс: a[i[0]] → Index{base: a, index: Index{i, 0}}.
     let e = ok("a[i[0]]");
-    let ast::Expr::Index { base, index } = &e else { panic!("{e:?}") };
+    let ast::Expr::Index { base, index } = &e else {
+        panic!("{e:?}")
+    };
     assert!(matches!(**base, ast::Expr::Ident(_)));
     assert!(matches!(**index, ast::Expr::Index { .. }));
 }
@@ -170,7 +222,9 @@ fn expr_10_index_then_member_chain() {
     // arr[i].field — после `]` движок продолжает в цепочку атрибутов
     // (MOVEAP_BXINDEX → ADVANCE_AP, expression.cpp:1530-1548).
     let e = ok("arr[i].field");
-    let ast::Expr::Member { base, name } = &e else { panic!("{e:?}") };
+    let ast::Expr::Member { base, name } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(name, "field");
     assert!(matches!(**base, ast::Expr::Index { .. }));
 }
@@ -179,7 +233,9 @@ fn expr_10_index_then_member_chain() {
 fn expr_11_dynamic_call() {
     // call strvar(args) — DynCall с target-именем и списком аргументов.
     let e = ok("call fn(1, 2)");
-    let ast::Expr::DynCall { target, args } = &e else { panic!("{e:?}") };
+    let ast::Expr::DynCall { target, args } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(target, "fn");
     assert_eq!(args.len(), 2);
     // Вызов без скобок — ошибка «missing '('» (expression.cpp:1380):
@@ -188,7 +244,11 @@ fn expr_11_dynamic_call() {
         Res::Err(e) => e,
         other => panic!("{:?}", std::mem::discriminant(&other)),
     };
-    assert!(err.message.contains("missing '('"), "получено: {}", err.message);
+    assert!(
+        err.message.contains("missing '('"),
+        "получено: {}",
+        err.message
+    );
 }
 
 #[test]
@@ -211,9 +271,13 @@ fn expr_13_bool_literals_as_int() {
 fn expr_14_comparisons_left_assoc() {
     // a < b == c → ((a < b) == c): все сравнения одного уровня L1, слева.
     let e = ok("a < b == c");
-    let ast::Expr::Binary { op, lhs, .. } = &e else { panic!("{e:?}") };
+    let ast::Expr::Binary { op, lhs, .. } = &e else {
+        panic!("{e:?}")
+    };
     assert_eq!(*op, ast::BinOp::Eq);
-    let ast::Expr::Binary { op, .. } = lhs.as_ref() else { panic!("{lhs:?}") };
+    let ast::Expr::Binary { op, .. } = lhs.as_ref() else {
+        panic!("{lhs:?}")
+    };
     assert_eq!(*op, ast::BinOp::Lt);
 }
 
@@ -222,7 +286,9 @@ fn expr_15_call_with_addr_arg() {
     // Аргумент вызова — полное выражение: &var допустим (движок зовёт
     // CompileExpression, а не L0).
     let e = ok("set(&count, 1)");
-    let ast::Expr::Call { args, .. } = &e else { panic!("{e:?}") };
+    let ast::Expr::Call { args, .. } = &e else {
+        panic!("{e:?}")
+    };
     assert!(matches!(args[0], ast::Expr::Addr(_)));
 }
 
@@ -231,11 +297,15 @@ fn expr_15_call_with_addr_arg() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn err_01_paren_and_and_or_is_error() {
-    // ГЛАВНЫЙ КВИЛТ: `(a && b)` — ОШИБКА. Скобки ведут в L1, а `&&`/`||`
-    // есть только в L0 (подтверждено комментариями авторов модов).
-    assert!(is_err("(a && b)"));
-    assert!(is_err("(a || b)"));
+fn ok_01_paren_with_and_or_is_accepted() {
+    // КВИЛТ «A && (B||C||D) не парсится» (islandships.c:58) авторы обходят
+    // вложенными if, но в корпусе есть и рабочие формы `if ((A && B) || (C && D))`
+    // (throwing_competition.c:124) — значит движок булевы операции внутри
+    // скобок принимает. Наш парсер намеренно берёт надмножество (l6 ведёт в
+    // l0 — см. parser.rs): принять больше, чем движок, для корпуса безопасно.
+    assert!(matches!(parse("(a && b)"), Res::Parsed(_)));
+    assert!(matches!(parse("(a || b)"), Res::Parsed(_)));
+    assert!(matches!(parse("((a && b) || (c && d))"), Res::Parsed(_)));
 }
 
 #[test]
@@ -263,8 +333,15 @@ fn err_04_index_requires_rbrack() {
         Res::Err(e) => e,
         other => panic!("{:?}", std::mem::discriminant(&other)),
     };
-    assert!(err.message.contains("missing ']'"), "получено: {}", err.message);
-    assert!(match parse("a[1)]") { Res::Err(e) => e.message.contains("missing ']'"), _ => false });
+    assert!(
+        err.message.contains("missing ']'"),
+        "получено: {}",
+        err.message
+    );
+    assert!(match parse("a[1)]") {
+        Res::Err(e) => e.message.contains("missing ']'"),
+        _ => false,
+    });
 }
 
 #[test]
@@ -275,19 +352,33 @@ fn err_05_member_requires_ident_or_dyn_paren() {
         Res::Err(e) => e,
         other => panic!("{:?}", std::mem::discriminant(&other)),
     };
-    assert!(err.message.contains("Invalid access string"), "получено: {}", err.message);
+    assert!(
+        err.message.contains("Invalid access string"),
+        "получено: {}",
+        err.message
+    );
     let err = match parse("a.(1)") {
         Res::Err(e) => e,
         other => panic!("{:?}", std::mem::discriminant(&other)),
     };
-    assert!(err.message.contains("Invalid access var syntax"), "получено: {}", err.message);
+    assert!(
+        err.message.contains("Invalid access var syntax"),
+        "получено: {}",
+        err.message
+    );
 }
 
 #[test]
 fn err_06_addr_requires_ident() {
     // После '&' — идентификатор, иначе "invalid '&' usage".
-    assert!(match parse("&1") { Res::Err(e) => e.message.contains("invalid '&' usage"), _ => false });
-    assert!(match parse("&(a+b)") { Res::Err(e) => e.message.contains("invalid '&' usage"), _ => false });
+    assert!(match parse("&1") {
+        Res::Err(e) => e.message.contains("invalid '&' usage"),
+        _ => false,
+    });
+    assert!(match parse("&(a+b)") {
+        Res::Err(e) => e.message.contains("invalid '&' usage"),
+        _ => false,
+    });
 }
 
 #[test]
@@ -336,7 +427,10 @@ fn err_10_call_requires_parens() {
     // Идентификатор, за которым НЕ `(`: это голое имя переменной (ок).
     // А вот `call` требует скобок ОБЯЗАТЕЛЬНО (missing '(').
     assert!(matches!(parse("plain_ident"), Res::Parsed(_)));
-    assert!(match parse("call fn") { Res::Err(e) => e.message.contains("missing '('"), _ => false });
+    assert!(match parse("call fn") {
+        Res::Err(e) => e.message.contains("missing '('"),
+        _ => false,
+    });
 }
 
 #[test]
@@ -361,7 +455,11 @@ fn boundary_eof() {
         Res::Err(e) => e,
         other => panic!("{:?}", std::mem::discriminant(&other)),
     };
-    assert!(err.message.contains("invalid expression"), "получено: {}", err.message);
+    assert!(
+        err.message.contains("invalid expression"),
+        "получено: {}",
+        err.message
+    );
     assert!(is_err(";"));
 }
 

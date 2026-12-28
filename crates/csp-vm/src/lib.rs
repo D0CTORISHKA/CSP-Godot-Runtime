@@ -31,9 +31,9 @@ pub mod bytecode;
 pub mod codegen;
 pub mod lexer;
 pub mod parser;
-pub mod vm_interp;
 pub mod preproc;
 pub mod vm;
+pub mod vm_interp;
 
 /// Error type for VM operations.
 #[derive(Debug)]

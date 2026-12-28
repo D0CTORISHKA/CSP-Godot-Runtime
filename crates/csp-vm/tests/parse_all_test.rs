@@ -44,7 +44,11 @@ fn find_c(root: &Path, out: &mut Vec<PathBuf>) {
 fn classify(msg: &str) -> String {
     let mut out = String::with_capacity(64);
     let mut prev_digit = false;
-    for ch in msg.chars().skip_while(|c| c.is_whitespace()).skip_while(|c| c.is_ascii_digit()) {
+    for ch in msg
+        .chars()
+        .skip_while(|c| c.is_whitespace())
+        .skip_while(|c| c.is_ascii_digit())
+    {
         if ch.is_ascii_digit() {
             if !prev_digit {
                 out.push('N');
@@ -103,7 +107,14 @@ fn parse_all_corpus_scripts() {
     let mut classes: Vec<(String, (u32, PathBuf))> = classes.into_iter().collect();
     classes.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
     for (class, (n, _ex)) in classes.iter().take(20) {
-        println!("CLASS x{:<6} {}   [{}]", n, class, _ex.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+        println!(
+            "CLASS x{:<6} {}   [{}]",
+            n,
+            class,
+            _ex.file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default()
+        );
     }
     if std::env::var("CSP_PARSE_ALL_STATS").is_ok() {
         for (path, err) in &failed {
@@ -116,6 +127,9 @@ fn parse_all_corpus_scripts() {
         "{} из {} файлов не разобрано (первый: {})",
         failed.len(),
         files.len(),
-        failed.first().map(|(p, e)| format!("{}: {}", p.display(), e)).unwrap_or_default()
+        failed
+            .first()
+            .map(|(p, e)| format!("{}: {}", p.display(), e))
+            .unwrap_or_default()
     );
 }
