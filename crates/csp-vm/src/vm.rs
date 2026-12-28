@@ -338,8 +338,7 @@ impl Vm {
 
     fn assign_addr(&mut self, addr: &AddrOf, value: Value) -> Result<(), VmError> {
         // Присвоить значение в переменную.
-        // Пока — заглушка: не сохраняем, просто Ok(()).
-        let _ = (addr, value);
+        self.frame.set(&addr.var, value);
         Ok(())
     }
 
@@ -356,9 +355,10 @@ impl Vm {
             Expr::Binary { op, lhs, rhs } => self.eval_binary(*op, lhs, rhs),
             Expr::Unary { op, operand } => self.eval_unary(*op, operand),
             Expr::Addr(addr) => {
-                // &var — вернуть Null (заглушка, не реализовано).
-                let _ = addr;
-                Ok(Value::Null)
+                // &var — адрес переменной. В VM нет указателей,
+                // но если используется, можно вернуть само значение.
+                self.frame.get(&addr.var)
+                    .ok_or_else(|| VmError::UnknownVariable(addr.var.clone()))
             }
             Expr::Index { base, index } => {
                 // arr[i] — чтение из массива.
@@ -377,13 +377,10 @@ impl Vm {
                     None => Ok(Value::Null),
                 }
             }
-            Expr::Member { .. } => Ok(Value::Null), // Ч6: объекты/атрибуты
-            Expr::MemberDyn { .. } => Ok(Value::Null), // Ч6: динамический атрибут
+            Expr::Member { .. } => Err(VmError::NotImplemented("object member access (Ч6: object system)")),
+            Expr::MemberDyn { .. } => Err(VmError::NotImplemented("object dynamic member access (Ч6: object system)")),
             Expr::DynCall { target, args } => {
                 // Динамический вызов: интерпретируем target как имя функции.
-                // TODO: если target — это имя переменной содержащей функцию,
-                // нужно извлечь функцию из переменной и вызвать.
-                // Пока — попробуем вызвать как обычную функцию.
                 self.call_function(target, args)
             }
         }

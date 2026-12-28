@@ -20,7 +20,6 @@ impl ExprCompiler {
     pub fn compile_expr(&mut self, expr: &Expr) {
         match expr {
             Expr::Int(n) => {
-                // TODO: emit PushInt with proper encoding (Ч7.2)
                 self.emitter.emit_push_const(Value::Int(*n));
             }
             Expr::Float(f) => {
@@ -125,9 +124,7 @@ impl StmtCompiler {
             Stmt::For { var, init, body } => {
                 self.compile_for_stmt(var, init, body);
             }
-            _ => {
-                // TODO: Return, Switch, etc.
-            }
+            _ => unimplemented!("codegen: statement type not implemented yet (Ч7.2)")
         }
     }
 
@@ -167,8 +164,7 @@ impl StmtCompiler {
                 self.compile_stmts(else_stmts);
 
                 // Patch jump_else to point here
-                // TODO: patch instruction at jump_else_idx
-                let _ = jump_end_idx; // placeholder
+                unimplemented!("codegen: if-else patching (Ч7.2)")
             }
             None => {
                 // No else block — just patch jump_else to end
@@ -193,14 +189,11 @@ impl StmtCompiler {
         self.emitter.emit(Instruction::with_operands(Op::Jump, start_ip as u8, 0, 0));
 
         // Patch jump_exit to point here (end of loop)
-        // TODO: patch jump_exit_idx
-        let _ = jump_exit_idx;
+        unimplemented!("codegen: while loop patching (Ч7.2)")
     }
 
     fn compile_for_stmt(&mut self, _var: &str, init: &Expr, body: &[Stmt]) {
-        // TODO: For loop codegen (similar to While with counter)
-        self.compile_expr_stmt(init);
-        self.compile_stmts(body);
+        unimplemented!("codegen: for loop (Ч7.2)")
     }
 
     /// Компилировать функцию целиком.
