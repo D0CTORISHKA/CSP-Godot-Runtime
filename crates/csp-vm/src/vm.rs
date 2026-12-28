@@ -266,7 +266,12 @@ impl Vm {
             }
             Stmt::Case { .. } => Ok(Value::Null), // case исполняется только внутри Switch
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
-            Stmt::EventHandler { .. } => Ok(Value::Null), // event_handler — no-op (заглушка)
+            Stmt::EventHandler { name, body, .. } => {
+                // Зарегистрировать обработчик события как функцию с префиксом.
+                let func_name = format!("_event_{}", name);
+                self.register_func(func_name, vec![], body.clone());
+                Ok(Value::Null)
+            }
             Stmt::ExternDecl { .. } => Ok(Value::Null), // прототип — no-op
             Stmt::FuncDef { name, params, body, .. } => {
                 // Сохранить функцию в func_table.
@@ -374,7 +379,13 @@ impl Vm {
             }
             Expr::Member { .. } => Ok(Value::Null), // Ч6: объекты/атрибуты
             Expr::MemberDyn { .. } => Ok(Value::Null), // Ч6: динамический атрибут
-            Expr::DynCall { .. } => Ok(Value::Null), // динамический вызов — no-op (заглушка)
+            Expr::DynCall { target, args } => {
+                // Динамический вызов: интерпретируем target как имя функции.
+                // TODO: если target — это имя переменной содержащей функцию,
+                // нужно извлечь функцию из переменной и вызвать.
+                // Пока — попробуем вызвать как обычную функцию.
+                self.call_function(target, args)
+            }
         }
     }
 
