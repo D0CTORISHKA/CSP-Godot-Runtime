@@ -58,31 +58,23 @@
 
 ## Архитектура
 
-- **Ч5 — VM** (parser, lexer, bytecode, VM): 🔄 **частично завершена** (2026-12-29)
-  - ✅ Парсер C-подобного синтаксиса Storm → AST (базовый C-подобный синтаксис работает)
-  - ✅ Tree-walking интерпретатор (`vm.rs`): if/else, while, for, return, var, функции
-  - ✅ Парсер игровых `.c` скриптов: **1164/1407 файлов (82.7%)** парсятся корректно (2026-12-29)
-  - ⏳ **Оставшиеся 243 файла** падают на классах синтаксиса Storm Engine:
-    - Array size не-литерал (`array[EXPR]`) — 60 файлов
-    - LParen в declaration-контексте (function-pointer/макро-вызовы) — 50 файлов
-    - Instruction-level RParen/LBrace/Else/Eq (специфичные конструкции движка) — 90 файлов
-    - Member-доступ к ключевым словам через `.` (`x.goto`, `x.break`) — 15 файлов
-    - Comma-выражения — 7 файлов
-  - ⏳ **Следующие этапы Ч5**: закрыть оставшиеся классы синтаксиса для 100% покрытия корпуса
+- **Ч5 — VM** (lexer, preproc, parser, AST, VM): ✅ **парсинг корпуса завершён** (2026-12-30)
+  - lexer → preproc → parser → AST (`crates/csp-vm/src/{lexer,preproc,parser,ast}.rs`): C-подобный синтаксис Storm Engine, включая `#define` и Storm-расширения — присваивание в скобках условия (`if (a = b)`), незакрытый блок на `EndOfProgramm`, member-доступ к ключевым словам через `.` (`x.goto`), comma-выражения в init `for` (`Expr::Seq`), switch-`else` как default-ветка, array-size как произвольное выражение
+  - **1407/1407 файлов (100%)** корпуса `E:\Games\Corsairs Ship Pack\Program` разбираются без падений: 1389 `.c` + 18 `.h`, 0.92 с (`cargo test --release -p csp-vm --test parse_all_test -- --ignored`)
+  - Tree-walking интерпретатор (`vm.rs`, `vm_interp.rs`): if/else, while, for, return, var, функции, switch/default
+  - Представление bytecode (`bytecode.rs`) и IR (`ir.rs`) — вход для Ч6
+  - Врата Ч5/Ч6 сняты: парсинг закрыт полностью, фронт ушёл в семантику/исполнение по корпусу
 
-- **Ч6 — код-генерация и форматы**: 🔄 **частично завершена** (2026-12-28)
-  - ✅ **Bytecode codegen (AST → bytecode)**: ExprCompiler (Literal, Ident, Call, Binary, Unary, Index, Member, MemberDyn, DynCall, логика), StmtCompiler (Expr, Assign, If, While, For, VarDecl) с jump patching
-  - ✅ Тесты: 4/4 codegen_interp + 26/26 instruction_parser + 8/8 ch6_smoke
-  - ✅ **Парсер .dat → bytecode**: формат разобран по байтам (таблица опкодов, 43-байтные записи функций, имена/локалы/код) — `csp-bytecode::parser`, 12 тестов
-  - ✅ **Cranelift 0.139 JIT** (`csp-jit`): 4 теста (арифметика, ветвление, скорость компиляции)
-  - ✅ TX/DXT текстуры: 9208 файлов из игры парсятся
-  - ✅ GM/RDF геометрия: vertex buffers, BSP, материалы
-  - ✅ AN/ANI анимации: скелеты, кадры
-  - ✅ ATG локаторы и материалы
-  - ✅ 25 тестов форматов
-  - ⏳ **Следующие этапы Ч6**: Switch/Case/Break/Continue, FuncDef/Return, Label/EventHandler/ExternDecl, связка codegen → JIT → native, load/store resolution (local vs global)
+- **Ч6 — код-генерация и форматы**: 🔄 **в работе**
+  - ✅ **Bytecode codegen (AST → bytecode)**: `csp-vm/src/codegen.rs` — ExprCompiler (Literal, Ident, Call, Binary, Unary, Index, Member, MemberDyn, DynCall, логика), StmtCompiler (Expr, Assign, If, While, For, VarDecl) с jump patching
+  - ✅ Тесты: `codegen_interp_test` 4/4, `ch6_smoke` 8/8, `ch6_vm_exec` 9 (+2 ignored), `instruction_parser_test` 28
+  - ⏳ Codegen ещё не покрывает: Switch/Case/Default, Break/Continue, FuncDef/Return, Label, EventHandler, ExternDecl, AssignAddr — все `unimplemented!()` в `codegen.rs`
+  - ✅ **Cranelift 0.139 JIT** (`csp-jit`): x86_64 native, ABI `extern "C"`, 4 теста (арифметика, ветвление, скорость компиляции)
+  - ⏳ Связка codegen → JIT → native и load/store resolution (local vs global) — следующий шаг Ч6
+  - ✅ **Форматы** (`csp-formats`, читают оригинальные файлы напрямую): TX/DXT текстуры (9208 файлов), GM/RDF геометрия (8659 файлов, byte-exact), AN/ANI анимации, ATG локаторы/материалы, COL vertex-color sidecar (14944 файла), INI
+  - ⏳ Не реализованы: `.ptc`, `.grs`, `.xps`, `.zap`, `.dat`, `.tf`
 
-- **Ч7 — интеграция GDExtension**: ⏳ **следующий этап**
+- **Ч7 — интеграция GDExtension**: ⏳ **следующий этап** (крейт `csp-godot` ещё не создан)
   - Мост Storm ↔ Godot: VM вызывает ноды Godot
   - Рендер: текстуры/геометрия → Godot meshes
   - Скрипты: VM исполняет логику модов
