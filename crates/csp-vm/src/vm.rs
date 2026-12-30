@@ -302,22 +302,31 @@ impl Vm {
             Stmt::Switch { subject, body } => {
                 let subj = self.eval_expr(subject)?;
                 // Найти первый Case, совпадающий по subject; исполнить его тело.
+                // `else` (Stmt::Default) — запасная ветка при отсутствии совпадения.
+                let mut default_body: Option<&Vec<Stmt>> = None;
                 for case_stmt in body {
-                    if let Stmt::Case {
-                        value,
-                        body: case_body,
-                        ..
-                    } = case_stmt
-                    {
-                        let case_val = self.eval_expr(value)?;
-                        if self.value_eq(&subj, &case_val) {
-                            return self.exec(case_body);
+                    match case_stmt {
+                        Stmt::Case {
+                            value,
+                            body: case_body,
+                            ..
+                        } => {
+                            let case_val = self.eval_expr(value)?;
+                            if self.value_eq(&subj, &case_val) {
+                                return self.exec(case_body);
+                            }
                         }
+                        Stmt::Default { body, .. } => default_body = Some(body),
+                        _ => {}
                     }
                 }
-                Ok(Value::Null) // нет совпадения — no default в storm switch
+                match default_body {
+                    Some(body) => self.exec(body),
+                    None => Ok(Value::Null), // нет совпадения и нет default
+                }
             }
             Stmt::Case { .. } => Ok(Value::Null), // case исполняется только внутри Switch
+            Stmt::Default { .. } => Ok(Value::Null), // default исполняется только внутри Switch
             Stmt::Label { .. } => Ok(Value::Null), // метка — no-op (Ч6 резолв)
             Stmt::EventHandler { name, body, .. } => {
                 // Зарегистрировать обработчик события как функцию с префиксом.
@@ -468,6 +477,13 @@ impl Vm {
             Expr::Array(_) => Err(VmError::NotImplemented(
                 "array literal (Ч6: object system)",
             )),
+            Expr::Seq(items) => {
+                let mut last = Ok(Value::Int(0));
+                for item in items {
+                    last = self.eval_expr(item);
+                }
+                last
+            }
         }
     }
 

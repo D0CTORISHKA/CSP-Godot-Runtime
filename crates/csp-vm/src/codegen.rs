@@ -61,6 +61,11 @@ impl ExprCompiler {
                     _ => panic!("codegen: Assign with non-ident target"),
                 }
             }
+            Expr::Seq(items) => {
+                for item in items {
+                    self.compile_expr(item);
+                }
+            }
             _ => {
                 // NotImplemented: Addr, Index, Member, Call
                 panic!("codegen: expr not implemented");
@@ -178,6 +183,7 @@ impl StmtCompiler {
                 }
             }
             Stmt::Case { .. } => unimplemented!("Case"),
+            Stmt::Default { .. } => unimplemented!("Default"),
             Stmt::Break => unimplemented!("Break"),
             Stmt::Continue => unimplemented!("Continue"),
             Stmt::FuncDef { .. } => unimplemented!("FuncDef"),

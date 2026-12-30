@@ -437,10 +437,13 @@ fn test_error_if_no_body() {
 }
 
 #[test]
-fn test_error_unclosed_brace() {
+fn test_unclosed_brace_at_eof_is_lenient() {
+    // Незакрытый блок на EOF — НЕ ошибка: движок CompileBlock останавливается
+    // на EndOfProgramm. Корпус: DIALOGS/.../CitizMan.c кончается на глубине 2.
+    // Контракт изменён 2026-12-30 (раньше здесь ожидалась ошибка).
     match parse_program("if a { b;") {
-        Res::Err(_) => {} // ожидаем ошибку
-        Res::Parsed(_) => panic!("expected error for unclosed brace"),
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unclosed brace at EOF should be lenient: {}", e),
     }
 }
 
@@ -460,5 +463,42 @@ fn test_error_unexpected_token() {
     match parse_program(")") {
         Res::Err(_) => {}
         Res::Parsed(_) => panic!("expected error"),
+    }
+}
+
+#[test]
+fn test_assign_inside_parens() {
+    // Присваивание внутри скобок: `if!(x = 1)` / `if (sti(i).col = v)`
+    // (Program/scripts/rumours.c:419, DIALOGS/.../CitizMan.c:6) — движок
+    // OP_EQUAL обрабатывает как оператор. Раньше l6 падал с
+    // «No matching ')' in expression».
+    match parse_program("if!(x = 1) { y = 2; }") {
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unexpected error: {}", e),
+    }
+    match parse_program("if (sti(i).col = v) { y = 2; }") {
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unexpected error: {}", e),
+    }
+    // Составное присваивание в скобках.
+    match parse_program("if (i += 1) { y = 2; }") {
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unexpected error: {}", e),
+    }
+}
+
+#[test]
+fn test_unclosed_block_at_eof() {
+    // Незакрытые блоки на EOF: движок CompileBlock останавливается на
+    // EndOfProgramm. Корпус: DIALOGS/english/Quest/LostShipsCity/CitizMan.c
+    // кончается на глубине 2.
+    match parse_program("void F() { if (x) { y = 1;") {
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unexpected error: {}", e),
+    }
+    // Закрытый блок по-прежнему разбирается, незакрытый одиночный тоже.
+    match parse_program("if (x) { y = 1;") {
+        Res::Parsed(_) => {}
+        Res::Err(e) => panic!("unexpected error: {}", e),
     }
 }

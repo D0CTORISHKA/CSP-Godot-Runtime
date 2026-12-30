@@ -170,10 +170,10 @@ PostEvent — отложенное событие (S_EVENTMSG с тайминг�
 | Ч2 лексер | ✅ 2026-12-22 | `src/lexer.rs` | 18 unit (lexer+preproc) + 1 интеграционный |
 | Ч3 препроцессор | ✅ 2026-12-22 | `src/preproc.rs` | (входит в 18) |
 | Ч4 выражения | ✅ 2026-12-23 | `src/ast.rs`, `src/parser.rs` | 29 (`tests/parser_test.rs`) |
-| Ч5 инструкции | 🔶 Ч5.2 готов 2026-12-25 (`46c5127`); Ч5.3 VM-фрейм — следующий | `src/parser.rs`, `src/lexer.rs`, `src/ast.rs` | 26 (`tests/instruction_parser_test.rs`) + корпусной `tests/parse_all_test.rs` (🔴 ignored, врата Ч6 1389/1389) |
+| Ч5 инструкции | ✅ 2026-12-30: **1407/1407** файлов корпуса (1389 `.c` + 18 `.h`) парсятся | `src/parser.rs`, `src/lexer.rs`, `src/ast.rs` | 28 (`tests/instruction_parser_test.rs`) + 29 (`tests/parser_test.rs`) + корпусной `tests/parse_all_test.rs` (ignored, прогон вручную: 1389/1389, 0.92 с) |
 
-**Тесты всего: 78 зелёных** (`cargo test --release -p csp-vm`): lib 18, `instruction_parser_test` 26,
-`parser_test` 29 (+ 1 ignored: `parse_all_test` — корпусной, врата Ч6).
+**Тесты csp-vm: 99 зелёных** (`cargo test --release -p csp-vm`): lib 18, `instruction_parser_test` 28,
+`parser_test` 29, `ch6_vm_exec` 9 (+ 2 ignored), `ch6_smoke` 8, `codegen_interp_test` 4, прочие 3 (+ 1 ignored: `parse_all_test`).
 
 **Корпусная диагностика Ч5.1** (`parse_all_test`, E:\Games\Corsairs Ship Pack\Program):
 1389 файлов → **16 ok / 1373 fail**, 0 warnings. Топ-классы инцидентов:
@@ -199,6 +199,16 @@ target; валидация lvalue отложена на кодогенераци
 **План Ч5.3+:** Ч5.3 VM-фрейм (locals, стек, аргументы — первый исполняемый код) →
 Ч6: `FuncTab`/`VarTab` (тип-резолв, `check_type`), снятие `#[ignore]` с `parse_all_test`
 → 1389/1389 (врата Фазы 2) → Ч7: IR + кодоген.
+
+**Достигнуто 2026-12-30:** врата 1407/1407 закрыты. Последние классы инцидентов:
+присваивание в скобках условия (`if (a = b)` — `parse_condition` разбирает `=` как
+присваивание, как делает Storm; регрессионные тесты `paren_assign_*`), незакрытый блок
+функции на `EndOfProgramm` (Storm-расширение: `parse_block`/`parse_function_body`
+закрывают блок при встрече конца программы; тест `unclosed_function_body_at_eof`).
+До этого в этой же сессии: array-size как произвольное выражение (`array: Option<Box<Expr>>`),
+comma-выражения в init `for` (`Expr::Seq`), switch-`else` как default-ветка (`Stmt::Default`,
+исполняется в `vm.rs`), member-доступ к ключевым словам через `.` (`parse_primary`:
+`Tok::If/Else/…` после точки — поле).
 
 ## Выводы для csp-vm
 
