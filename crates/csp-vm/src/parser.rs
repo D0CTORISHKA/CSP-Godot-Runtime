@@ -1320,6 +1320,14 @@ impl Parser {
                     rhs: Box::new(Expr::Int(1)),
                 }
             }
+            Tok::Eq => {
+                // `for (i = 0; ...; i = i + 1)` — обычное присваивание в post.
+                self.bump();
+                return Ok(Expr::Assign {
+                    target: Box::new(e),
+                    value: Box::new(self.parse_expression()?),
+                });
+            }
             Tok::PlusEq => {
                 self.bump();
                 Expr::Binary {

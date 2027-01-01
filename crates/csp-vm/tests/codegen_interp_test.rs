@@ -111,3 +111,68 @@ fn test_dyn_call_by_name() {
     .expect("execute failed");
     assert_eq!(format!("{result:?}"), "Int(5)");
 }
+
+#[test]
+fn test_early_return_in_if() {
+    let result = run_module(
+        "func classify(n) { if (n > 10) { return 1; } return 0; } return classify(20);",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(1)");
+    let result = run_module(
+        "func classify(n) { if (n > 10) { return 1; } return 0; } return classify(5);",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(0)");
+}
+
+#[test]
+fn test_early_return_in_while() {
+    let result = run_module(
+        "func find(n) { i = 0; while (1) { if (i == n) { return i; } i = i + 1; } return -1; } return find(7);",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(7)");
+}
+
+#[test]
+fn test_string_concat() {
+    let result = run_module(r#"return "Hello, " + "World!";"#).expect("execute failed");
+    assert_eq!(format!("{result:?}"), r#"Str("Hello, World!")"#);
+}
+
+#[test]
+fn test_string_plus_int() {
+    let result = run_module(r#"return "n=" + 42;"#).expect("execute failed");
+    assert_eq!(format!("{result:?}"), r#"Str("n=42")"#);
+}
+
+#[test]
+fn test_for_loop_sum() {
+    let result = run_module("s = 0; for (i = 0; i < 5; i = i + 1) { s = s + i; } return s;")
+        .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(10)");
+}
+
+#[test]
+fn test_for_loop_break_continue() {
+    let result = run_module(
+        "s = 0; for (i = 0; i < 10; i = i + 1) { if (i == 3) { continue; } if (i == 6) { break; } s = s + i; } return s;",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(12)"); // 0+1+2+4+5
+}
+
+#[test]
+fn test_switch_basic() {
+    let result = run_module(
+        "func f(x) { switch (x) { case 1: return 10; break; case 2: return 20; break; default: return 0; } } return f(2);",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(20)");
+    let result = run_module(
+        "func f(x) { switch (x) { case 1: return 10; break; default: return 0; } } return f(9);",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(0)");
+}
