@@ -206,6 +206,22 @@ pub fn compile(stmts: &[Stmt]) -> Result<Vec<CompiledFunction>, CodegenError> {
                 flush_global(&mut functions, &mut global_stmts)?;
                 functions.push(compile_function(name, params, body)?);
             }
+            // Прототип (`extern`/`native ...;`): тела нет, компиляции не
+            // требует — тело идёт отдельным FuncDef или реализуется движком.
+            Stmt::ExternDecl { .. } => {}
+            Stmt::EventHandler {
+                name,
+                body,
+                is_call_form,
+            } => {
+                flush_global(&mut functions, &mut global_stmts)?;
+                // Форма `#event_handler("event", "proc");` — только привязка
+                // к уже объявленной функции, тела нет. Блочная форма —
+                // функция без параметров; диспетчеризация по событию — Ч8.
+                if !*is_call_form && !body.is_empty() {
+                    functions.push(compile_function(name, &[], body)?);
+                }
+            }
             _ => global_stmts.push(stmt),
         }
     }
@@ -342,7 +358,26 @@ impl FunctionGen {
                 match condition {
                     // Storm-форма `for var = 0 { ... }`: без условия тело
                     // исполняется один раз (итерация по коллекции — Ч8).
-                    None => self.gen_block(body),
+                    // break/continue всё равно легален: оба ведут к концу тела.
+                    None => {
+                        self.control.push(ControlCtx {
+                            kind: CtxKind::Loop,
+                            ..ControlCtx::default()
+                        });
+                        let result = self.gen_block(body);
+                        let ctx = self.control.pop().unwrap();
+                        if result.is_err() {
+                            return result;
+                        }
+                        let end = self.code.len();
+                        for c in ctx.continues {
+                            self.patch(c, end)?;
+                        }
+                        for b in ctx.breaks {
+                            self.patch(b, end)?;
+                        }
+                        Ok(())
+                    }
                     Some(cond) => {
                         let loop_start = self.code.len();
                         self.gen_expr(cond)?;

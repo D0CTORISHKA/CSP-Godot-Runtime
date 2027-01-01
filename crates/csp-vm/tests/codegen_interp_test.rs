@@ -176,3 +176,41 @@ fn test_switch_basic() {
     .expect("execute failed");
     assert_eq!(format!("{result:?}"), "Int(0)");
 }
+
+#[test]
+fn test_module_with_extern_and_handler_binding() {
+    // Прототип extern и привязка события к готовой функции — не должны
+    // ронять компиляцию модуля целиком.
+    let result = run_module(
+        "extern void InitColonies(); native float GetSailSpeed(int n); \
+         #event_handler(\"GameInit\", \"InitGame\"); \
+         func InitGame() { return 7; } return InitGame();",
+    )
+    .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(7)");
+}
+
+#[test]
+fn test_block_event_handler_compiles_as_function() {
+    // Блочная форма #event_handler — функция без параметров, вызываемая
+    // по имени (диспетчеризация по событию — Ч8). Тело handler'а исполняется:
+    // присваивание внутри функции делает имя локальным, поэтому проверяем
+    // через return.
+    let result = run_module("#event_handler Init { return 42; } return Init();")
+        .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(42)");
+}
+
+#[test]
+fn test_for_single_run_break_continue() {
+    // Storm-форма `for var = 0 { ... }`: break/continue ведут к концу тела.
+    let result = run_module("x = 1; for i = 0 { break; x = 99; } return x;")
+        .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(1)");
+    let result = run_module("x = 1; for i = 0 { continue; x = 99; } return x;")
+        .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(1)");
+    let result = run_module("func f() { for i = 0 { break; return 99; } return 5; } return f();")
+        .expect("execute failed");
+    assert_eq!(format!("{result:?}"), "Int(5)");
+}
