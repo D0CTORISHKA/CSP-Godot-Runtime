@@ -66,9 +66,8 @@
   - Врата Ч5/Ч6 сняты: парсинг закрыт полностью, фронт ушёл в семантику/исполнение по корпусу
 
 - **Ч6 — код-генерация и форматы**: 🔄 **в работе**
-  - ✅ **Bytecode codegen (AST → bytecode)**: `csp-vm/src/codegen.rs` — ExprCompiler (Literal, Ident, Call, Binary, Unary, Index, Member, MemberDyn, DynCall, логика), StmtCompiler (Expr, Assign, If, While, For, VarDecl) с jump patching
-  - ✅ Тесты: `codegen_interp_test` 4/4, `ch6_smoke` 8/8, `ch6_vm_exec` 9 (+2 ignored), `instruction_parser_test` 28
-  - ⏳ Codegen ещё не покрывает: Switch/Case/Default, Break/Continue, FuncDef/Return, Label, EventHandler, ExternDecl, AssignAddr — все `unimplemented!()` в `codegen.rs`
+  - ✅ **Bytecode codegen (AST → bytecode)**: `csp-vm/src/codegen.rs` — `compile()` покрывает FuncDef/ExternDecl/EventHandler, Switch/Case/Default, Break/Continue, Return, for (C-style и Storm без условия) с jump patching; `unimplemented!()` в `codegen.rs` не осталось. Корпусный прогон `codegen_all_test`: **263/1389** файлов, parse failures: 0; 4 класса падений (Addr &var ×966, jump u8 ×138, constants u8 ×18, stmt between switch cases ×4) — см. `docs/status-2027-01-01.md`
+  - ✅ Тесты: `codegen_interp_test` 4/4, `ch6_vm_exec` 9/11 control flow, `codegen_golden`, `codegen_all_test` (report-only)
   - ✅ **Cranelift 0.139 JIT** (`csp-jit`): x86_64 native, ABI `extern "C"`, 4 теста (арифметика, ветвление, скорость компиляции)
   - ⏳ Связка codegen → JIT → native и load/store resolution (local vs global) — следующий шаг Ч6
   - ✅ **Форматы** (`csp-formats`, читают оригинальные файлы напрямую): TX/DXT текстуры (9208 файлов), GM/RDF геометрия (8659 файлов, byte-exact), AN/ANI анимации, ATG локаторы/материалы, COL vertex-color sidecar (14944 файла), INI
@@ -87,7 +86,7 @@
 
 ## Команда
 
-- `cargo test --workspace` — полный тест-сьют (149 тестов, все зелёные, 2026-12-29)
+- `cargo test --workspace` — полный тест-сьют (в `csp-vm` — 154 теста, включая ignored корпусные врата; полный прогон зелёный на 2026-12-30)
 - `cargo test -p csp-vm` — тесты VM (parser, lexer, VM, bytecode)
 - `cargo test -p csp-formats` — тесты форматов (TX, GM, AN, ATG)
 - `cargo test -p csp-bytecode` — парсер .dat + JIT (Cranelift)
@@ -109,7 +108,9 @@ docs/
   vm/decisions.md       — решения по ВМ (D1–D5: стек-машина, семантическая совместимость, VData)
   vm/language.md        — разведка языка Storm (фазы, приоритеты, s_functab)
   status-2026-12-28.md — статус проекта
-  status-2026-12-29.md — статус проекта (актуальный: sweep 1164/1407, классы остатка)
+  status-2026-12-29.md — статус проекта
+  status-2026-12-30.md — статус проекта (парсинг 1407/1407, 100%)
+  status-2027-01-01.md — статус проекта (актуальный: codegen корпусный прогон 263/1389)
 ```
 
 ### Runtime-каталоги (создаются рядом с бинарником билда, игра не трогает систему)
@@ -127,10 +128,9 @@ data/
 
 ## Следующие шаги
 
-1. **Ч5 (parser)** — закрыть оставшиеся классы синтаксиса Storm Engine (array-size EXPR, LParen в declaration-контексте, instruction-level RParen/LBrace/Else/Eq) → 100% парсинга 1407 файлов
-2. **Ч6 (codegen)** — Switch/Case/Break/Continue, FuncDef/Return, Label/EventHandler, load/store resolution (local vs global scope)
-3. **Ч6 (JIT)** — связка bytecode codegen → Cranelift → native код, верификация на золотых тестах интерпретатора
-4. **Ч7** — GDExtension мост: VM ↔ Godot (вызовы нод, рендер, end-to-end тесты на реальной игре)
+1. **Ч6 (codegen)** — снять ограничения `u8` (прыжки/константы → u16) и реализовать `Addr`/`AssignAddr` (тип Ref в VM) — главные классы падений корпусного прогона; точечно — stmt between switch cases
+2. **Ч6 (JIT)** — связка bytecode codegen → Cranelift → native код, верификация на золотых тестах интерпретатора
+3. **Ч7** — GDExtension мост: VM ↔ Godot (вызовы нод, рендер, end-to-end тесты на реальной игре)
 
 ## Ссылки
 
