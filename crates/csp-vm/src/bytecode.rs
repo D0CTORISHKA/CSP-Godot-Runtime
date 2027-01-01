@@ -75,12 +75,18 @@ pub enum Op {
     LoadLocal = 0x43,
     /// Jump if false (pop value, jump if false).
     JumpIfFalse = 0x50,
+    /// Jump if true (pop value, jump if truthy).
+    JumpIfTrue = 0x52,
     /// Jump unconditionally.
     Jump = 0x51,
     /// Call function (name in operand, arg count in operand).
     Call = 0x60,
     /// Return value.
     Return = 0x61,
+    /// DynCall (operand1 = argc): стек [..., base, key, args...] — base
+    /// отбрасывается (контекст `this` — TODO Ч8), key (Str) — имя функции,
+    /// результат кладётся на стек. Вызов `base[key](args...)`.
+    DynCall = 0x62,
     /// Halt (end program).
     Halt = 0xFF,
 }
@@ -170,6 +176,13 @@ impl Emitter {
     /// Emit PushStr через константный пул.
     pub fn emit_push_str(&mut self, s: &str) -> usize {
         self.emit_push_const(Value::Str(s.to_string()))
+    }
+
+    /// Добавить константу в пул БЕЗ эмиссии PushConst (для операндов:
+    /// имена функций/полей в Call/LoadMember и т.п.). Возвращает индекс.
+    pub fn push_constant(&mut self, value: Value) -> u8 {
+        self.constants.push(value);
+        (self.constants.len() - 1) as u8
     }
 
     /// Получить инструкции.

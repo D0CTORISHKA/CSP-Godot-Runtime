@@ -79,6 +79,7 @@ impl VMInterp {
             locals.insert(name.clone(), arg.clone());
         }
         self.locals = locals;
+        self.ip = 0;
 
         let result = self.run_loop();
 
@@ -185,6 +186,13 @@ impl VMInterp {
                         self.ip = target;
                     }
                 }
+                Op::JumpIfTrue => {
+                    let value = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    if value.truthy() {
+                        let target = instr.operand0 as usize;
+                        self.ip = target;
+                    }
+                }
                 Op::Call => {
                     let const_idx = instr.operand0 as usize;
                     let argc = instr.operand1 as usize;
@@ -203,6 +211,37 @@ impl VMInterp {
                     let func = match self.functions.get(&name).cloned() {
                         Some(f) => f,
                         None => return Err(VMError::UnsupportedOp(Op::Call)),
+                    };
+                    let result = self.run(&func, &args)?;
+                    self.stack.push(result);
+                }
+                Op::DynCall => {
+                    let argc = instr.operand1 as usize;
+                    if argc > self.stack.len() {
+                        return Err(VMError::StackUnderflow);
+                    }
+                    let mut args = Vec::with_capacity(argc);
+                    for _ in 0..argc {
+                        args.push(self.stack.pop().ok_or(VMError::StackUnderflow)?);
+                    }
+                    args.reverse();
+                    // Key — имя функции (Str); base — контекст объекта,
+                    // в Ч7 отбрасывается (привязка `this` — Ч8).
+                    let key = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let _base = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                    let name = match key {
+                        Value::Str(n) => n,
+                        other => {
+                            return Err(VMError::TypeMismatch {
+                                op: Op::DynCall,
+                                left: Box::new(other),
+                                right: Box::new(Value::Null),
+                            })
+                        }
+                    };
+                    let func = match self.functions.get(&name).cloned() {
+                        Some(f) => f,
+                        None => return Err(VMError::UnsupportedOp(Op::DynCall)),
                     };
                     let result = self.run(&func, &args)?;
                     self.stack.push(result);

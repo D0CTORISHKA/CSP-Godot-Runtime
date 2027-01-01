@@ -1612,6 +1612,10 @@ impl Parser {
             match self.peek() {
                 Tok::Break => {
                     self.bump();
+                    // `break;` — точка с запятой после break съедается здесь,
+                    // иначе `;` достанется parse_brace_block как Stmt::Empty
+                    // между case-метками (gen_switch его не терпит).
+                    self.skip_semi();
                     has_break = true;
                     break;
                 }
