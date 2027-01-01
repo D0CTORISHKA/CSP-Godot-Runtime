@@ -43,12 +43,7 @@ fn exec_while_zero_iterations() {
     assert!(result.is_ok());
 }
 
-/// ЗАБАГЖЕН (parser bug, не VM): `for var = init { body }` — парсер
-/// (parser.rs ~768) после `for var = expr` ожидает Semi (`;`), а не RBrace.
-/// Ошибка: "ожидался Semi, получен RBrace". Storm-синтаксис `for x = 1 { ... }`
-/// не поддерживается парсером. Баг в ПАРСЕРЕ, не в VM — VM-арм Stmt::For работает.
 #[test]
-#[ignore = "parser only supports simplified `for var = init { }` syntax, not C-style `for (init; cond; incr)`"]
 fn exec_for_loop() {
     let result = exec("for (x = 0; x < 10; x++) { x = 0; }");
     assert!(result.is_ok());
@@ -86,13 +81,7 @@ fn exec_vardecl_then_use() {
     assert!(result.is_ok());
 }
 
-/// ЗАБАГЖЕН (parser bug, не VM): `switch (x) { case N: ...; }` — парсер
-/// (parser.rs parse_switch) после `switch (expr) {` ожидает Semi перед Label,
-/// но `case 1:` парсится как Label-token, а не stmt. Ошибка: "ожидался Semi,
-/// получен Label". Storm-синтаксис switch/case не поддерживается парсером.
-/// Баг в ПАРСЕРЕ, не в VM — VM-арм Stmt::Switch работает (при ручном AST).
 #[test]
-#[ignore = "parser bug: switch/case Label after `switch (expr) {` not parsed (parser.rs)"]
 fn exec_switch() {
     let src = r#"
         switch (1) {

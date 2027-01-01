@@ -414,7 +414,7 @@ impl Parser {
         let lhs = self.l5()?;
         let peeked = self.peek();
         if peeked == Tok::Amp || peeked == Tok::Pipe {
-            return self.l4_bitwise();
+            return self.l4_bitwise(lhs);
         }
         if self.peek() == Tok::Caret {
             self.bump();
@@ -432,8 +432,8 @@ impl Parser {
     /// Движок: читает тип оператора, при OP_PLUS/OP_MINUS/OP_BOOL_NEG делает
     /// CompileAuxiliaryTokens (проедает оператор), зовёт L6, и ЭМИТИТ только
     /// Левоассоциативны: `a & b | c` = `((a & b) | c)`.
-    fn l4_bitwise(&mut self) -> PResult<Expr> {
-        let mut lhs = self.l5()?;
+    fn l4_bitwise(&mut self, lhs: Expr) -> PResult<Expr> {
+        let mut lhs = lhs;
         loop {
             let op = match self.peek() {
                 Tok::Amp => BinOp::BitAnd,

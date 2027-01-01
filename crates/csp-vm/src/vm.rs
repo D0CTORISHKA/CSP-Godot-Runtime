@@ -16,6 +16,10 @@
 //! - Switch/Case — резолв меток.
 //! - FuncDef объявляется при register_program, вызывается через call().
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use crate::ast::{AddrOf, BinOp, Expr, Stmt, UnOp};
 
 /// Ошибка VM.
@@ -62,6 +66,10 @@ pub enum Value {
     Str(String),
     /// Null (нет значения / void).
     Null,
+    /// Массив (индексный доступ `arr[i]`, литерал `{...}`).
+    Array(Rc<RefCell<Vec<Value>>>),
+    /// Объект: словарь по строковым ключам (доступа `.name` и `["key"]`).
+    Object(Rc<RefCell<HashMap<String, Value>>>),
 }
 
 impl Value {
@@ -72,6 +80,7 @@ impl Value {
             Value::Float(f) => *f != 0.0,
             Value::Str(s) => !s.is_empty(),
             Value::Null => false,
+            Value::Array(_) | Value::Object(_) => true,
         }
     }
 }

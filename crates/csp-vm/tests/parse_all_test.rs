@@ -65,10 +65,8 @@ fn classify(msg: &str) -> String {
     out
 }
 
-// Врата Фазы 2 (Ч6): 1389/1389 — включается, когда парсер инструкций закроет
-// все классы корпуса. Сейчас диагностический стенд: см. README, статус Ч5.
+// Врата: парсер обязан разобрать 100% корпуса .c (1389/1389, проверено).
 #[test]
-#[ignore]
 fn parse_all_corpus_scripts() {
     let root = game_dir().join("Program");
     let mut files = Vec::new();

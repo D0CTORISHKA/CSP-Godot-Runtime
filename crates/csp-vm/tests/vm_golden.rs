@@ -67,7 +67,6 @@ fn golden_comparison() {
 }
 
 #[test]
-#[ignore] // Ч6: parser rejects bare "!expr" as statement
 fn golden_logic() {
     // Логика
     assert_eq!(eval("1 && 1;"), Some(Value::Int(1)));
@@ -78,12 +77,11 @@ fn golden_logic() {
 }
 
 #[test]
-#[ignore] // Ч6: unary ops need parser support for standalone expressions
 fn golden_unary() {
-    // Унарные операции (parser currently rejects bare "-5;" as statement)
+    // Унарные операции. `~` в Storm Engine нет (ни в expression.cpp,
+    // ни в корпусе скриптов) — не тестируем.
     assert_eq!(eval("-5;"), Some(Value::Int(-5)));
     assert_eq!(eval("+5;"), Some(Value::Int(5)));
-    assert_eq!(eval("~0;"), Some(Value::Int(-1))); // bitwise not
 }
 #[test]
 fn golden_logical_ops() {
@@ -94,13 +92,11 @@ fn golden_logical_ops() {
 }
 
 #[test]
-#[ignore] // Ч6: bitwise & fails parsing, | and ~ need lexer extensions
 fn golden_bitwise_ops() {
-    // Побитовые операции
-    // assert_eq!(eval("5 & 3;"), Some(Value::Int(1))); // parser rejects
-    // assert_eq!(eval("5 | 3;"), Some(Value::Int(7))); // Or token missing
-    assert_eq!(eval("5 ^ 3;"), Some(Value::Int(6))); // Caret works (exponent)
-                                                     // assert_eq!(eval("~0;"), Some(Value::Int(-1))); // Tilde token missing
+    // Побитовые операции. `^` в Storm Engine — степень (Pow), не XOR.
+    assert_eq!(eval("5 & 3;"), Some(Value::Int(1)));
+    assert_eq!(eval("5 | 3;"), Some(Value::Int(7)));
+    assert_eq!(eval("5 ^ 3;"), Some(Value::Int(125))); // Pow
 }
 
 #[test]

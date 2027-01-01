@@ -49,6 +49,22 @@ pub enum Op {
     Not = 0x32,
     /// Unary minus.
     Neg = 0x33,
+    /// Discard top of stack (expression statement result).
+    Pop = 0x34,
+    /// Build array from top N values (operand0 = count), leaves array on stack.
+    BuildArray = 0x35,
+    /// Load element: [..., base, index] -> [..., base[index]].
+    LoadIndex = 0x36,
+    /// Store element: [..., base, index, value] -> base[index] = value (stack emptied).
+    StoreIndex = 0x37,
+    /// Load member by constant name: [..., base] -> [..., base[name]] (operand0 = const idx).
+    LoadMember = 0x38,
+    /// Store member by constant name: [..., base, value] -> base[name] = value.
+    StoreMember = 0x39,
+    /// Load member by dynamic key: [..., base, key] -> [..., base[key]].
+    LoadMemberDyn = 0x3A,
+    /// Store member by dynamic key: [..., base, key, value] -> base[key] = value.
+    StoreMemberDyn = 0x3B,
     /// Store variable (global).
     StoreGlobal = 0x40,
     /// Load variable (global).
@@ -80,6 +96,8 @@ pub struct CompiledFunction {
     pub constants: Vec<Value>,
     /// Количество локальных переменных.
     pub num_locals: u8,
+    /// Имена параметров (порядок = порядок аргументов при вызове).
+    pub params: Vec<String>,
 }
 
 /// Одна инструкция: opcode + 3 операнда.
@@ -138,10 +156,20 @@ impl Emitter {
         self.emit(Instruction::with_operands(Op::PushConst, idx, 0, 0))
     }
 
-    /// Emit PushInt.
-    pub fn emit_push_int(&mut self, _n: i32) -> usize {
-        // Упрощённо: храним small ints в операндах (Ч7.1 full: 4-byte encoding).
-        self.emit(Instruction::with_operands(Op::PushInt, 0, 0, 0))
+    /// Emit PushInt: int идёт в константный пул (операнды — только u8,
+    /// i32 в них не помещается; ранее значение просто терялось).
+    pub fn emit_push_int(&mut self, n: i32) -> usize {
+        self.emit_push_const(Value::Int(n))
+    }
+
+    /// Emit PushFloat (аналогично: через пул).
+    pub fn emit_push_float(&mut self, f: f32) -> usize {
+        self.emit_push_const(Value::Float(f))
+    }
+
+    /// Emit PushStr через константный пул.
+    pub fn emit_push_str(&mut self, s: &str) -> usize {
+        self.emit_push_const(Value::Str(s.to_string()))
     }
 
     /// Получить инструкции.

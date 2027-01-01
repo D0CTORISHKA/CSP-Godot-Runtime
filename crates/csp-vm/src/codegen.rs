@@ -386,6 +386,7 @@ impl StmtCompiler {
             code,
             constants,
             num_locals: 0,
+            params: Vec::new(),
         }
     }
 }
